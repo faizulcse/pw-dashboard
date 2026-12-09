@@ -4,8 +4,8 @@ export type PageId = 'overview' | 'live' | 'explorer' | 'failures' | 'history' |
 
 export interface PageProps {
   state: RunState;
-  /** Events file of the run, for artifact URLs. */
-  file: string;
+  /** Id of the run, for artifact and report URLs. */
+  runId: string;
   /** Current run time (replay clock or wall clock). */
   now: number;
   openTest: (testId: string) => void;

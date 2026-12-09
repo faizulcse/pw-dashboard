@@ -1,0 +1,139 @@
+/** Contract between the pw-monitor server and the dashboard. */
+import type { SafeConfig, TestDescriptor } from './events';
+
+/**
+ * A request to run tests. Every field is validated against discovery on the
+ * server and turned into Playwright CLI arguments; nothing is passed to a shell.
+ */
+export interface RunRequest {
+  /** Project names; empty or missing = all projects. */
+  projects?: string[];
+  /** Test files relative to the project folder; must be discovered files. */
+  files?: string[];
+  /** Tags such as @smoke; must be discovered tags. Matched with --grep. */
+  tags?: string[];
+  /** Free text matched against test titles (regular expression, max 200 chars). */
+  grep?: string;
+  /** Run exactly these test ids (from discovery or a previous run). */
+  testIds?: string[];
+  /** Re-run the tests that failed in this run. */
+  failedFrom?: string;
+  workers?: number;
+  retries?: number;
+  headed?: boolean;
+  /** Sets TEST_ENV and ENVIRONMENT for the run. Letters, digits, . _ - only. */
+  environment?: string;
+  /** More environment variables for this run only (see ENV_KEY, reservedEnvKey). */
+  env?: Record<string, string>;
+  /** In a stored run: the names of `env`. Values are never stored. */
+  envKeys?: string[];
+  /** Seconds between the stop signal and killing the runner (1–120). */
+  stopGraceSeconds?: number;
+}
+
+export type RunnerPhase = 'idle' | 'starting' | 'running' | 'stopping';
+
+export type RunOutcome =
+  | 'running'
+  | 'passed'
+  | 'failed'
+  | 'timedout'
+  | 'interrupted'
+  /** Stopped from the dashboard and the runner ended within the grace period. */
+  | 'stopped'
+  /** Stopped from the dashboard and killed after the grace period. */
+  | 'killed'
+  /** The runner exited without reporting an end (crash, killed from outside). */
+  | 'crashed'
+  /** The runner failed before any test started (bad config, missing browsers, ...). */
+  | 'error';
+
+export interface RunMeta {
+  runId: string;
+  request: RunRequest;
+  /** The command line that ran (without node itself). */
+  args: string[];
+  pid?: number;
+  startedAt: number;
+  endedAt?: number;
+  exitCode?: number | null;
+  signal?: string | null;
+  stopRequestedAt?: number;
+  killedAt?: number;
+  outcome: RunOutcome;
+  /** Short explanation for error / crashed outcomes. */
+  message?: string;
+  hasReport?: boolean;
+}
+
+export interface ProjectInfo {
+  dir: string;
+  name: string;
+  configFile: string;
+  playwrightVersion: string;
+  nodeVersion: string;
+}
+
+export interface Discovery {
+  at: number;
+  config: SafeConfig;
+  tests: TestDescriptor[];
+  files: string[];
+  tags: string[];
+  projects: { name: string; browser: string }[];
+  error?: string;
+}
+
+export interface ServerStatus {
+  project: ProjectInfo;
+  phase: RunnerPhase;
+  current?: RunMeta;
+  /** Present once discovery has run; error set when it failed. */
+  discovery?: { at: number; tests: number; error?: string };
+}
+
+export interface RunListItem {
+  runId: string;
+  startedAt: number;
+  outcome: RunOutcome;
+  size: number;
+}
+
+/** Messages on the /api/stream server-sent events channel. */
+export type StreamMessage =
+  | { kind: 'status'; status: ServerStatus }
+  | { kind: 'reset'; runId: string }
+  | { kind: 'log'; runId: string; text: string };
+
+/** Environment names a run may set (TEST_ENV and ENVIRONMENT). */
+export const ENVIRONMENT_NAME = /^[A-Za-z0-9._-]{1,40}$/;
+
+/** The environment a run gets when the dashboard does not set one. */
+export interface EnvironmentInfo {
+  /** The current value; absent when not set, or when it is not a plain name (then `unshown` says so). */
+  value?: string;
+  /** Where it comes from: the variable (or metadata key) and the place it is set. */
+  variable?: string;
+  source?: 'server environment' | '.env file' | 'config metadata';
+  unshown?: string;
+}
+
+/** Names of extra environment variables a run may set, e.g. API_URL. */
+export const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+export const MAX_ENV_VARS = 20;
+export const MAX_ENV_VALUE = 2000;
+
+/**
+ * Why a variable cannot be set from the dashboard, or undefined if it can.
+ * Blocked: names with their own field, names pw-monitor uses, and names that
+ * change how Node, the loader or the runner itself work.
+ */
+export function reservedEnvKey(key: string): string | undefined {
+  const k = key.toUpperCase();
+  if (k === 'ENVIRONMENT' || k === 'TEST_ENV') return 'use the ENVIRONMENT row';
+  if (k.startsWith('PW_MONITOR_')) return 'pw-monitor uses it';
+  if (['PATH', 'HOME', 'SHELL', 'NODE_OPTIONS', 'NODE_PATH', 'NODE_EXTRA_CA_CERTS', 'FORCE_COLOR'].includes(k) || /^(LD_|DYLD_)/.test(k)) {
+    return 'it changes how Node or the runner works';
+  }
+  return undefined;
+}

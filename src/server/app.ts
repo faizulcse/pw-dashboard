@@ -1,0 +1,225 @@
+/**
+ * HTTP API and the live event stream.
+ *
+ *   GET  /api/status                     project, runner phase, current run
+ *   GET  /api/discovery                  config, projects, files, tags, tests
+ *   POST /api/discovery/refresh
+ *   GET  /api/runs                       stored runs, newest first
+ *   POST /api/runs                       start a run (RunRequest) → 202 | 400 | 409
+ *   POST /api/runs/current/stop          stop the run → 202 | 409
+ *   GET  /api/runs/:id                   RunMeta
+ *   GET  /api/runs/:id/events            NDJSON
+ *   GET  /api/runs/:id/log               runner output (last 64 KB)
+ *   GET  /api/runs/:id/report/*          the run's Playwright HTML report
+ *   GET  /api/artifact?run=&path=        a file from the run's own folder only
+ *   GET  /api/stream                     server-sent events: status, run events, log
+ *
+ * Only loopback Host headers are accepted (DNS rebinding), and requests that
+ * change something must be same-origin JSON (no cross-site form posts).
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import type { Discovery, ServerStatus, StreamMessage } from '../shared/api';
+import type { MonitorEvent } from '../shared/events';
+import { reduceEvents } from '../shared/run-state';
+import { ConflictError, type RunManager } from './runner';
+import { RUN_ID, isInside } from './store';
+import { readEvents } from './tail';
+import { currentEnvironment } from './environment';
+import { RequestError, validateRunRequest } from './validate';
+
+const CONTENT_TYPES: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webm': 'video/webm',
+  '.zip': 'application/zip',
+  '.md': 'text/markdown; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.json': 'application/json',
+};
+
+export interface AppOptions {
+  manager: RunManager;
+  webDir: string;
+  port: number;
+  getDiscovery: () => Discovery | undefined;
+  refreshDiscovery: () => Promise<Discovery>;
+}
+
+function failingTestIds(events: MonitorEvent[]): string[] {
+  const state = reduceEvents(events);
+  if (!state) return [];
+  return state.order.filter((id) => ['failed', 'timedOut', 'interrupted'].includes(state.tests[id].status));
+}
+
+export function createApp(opts: AppOptions): express.Express {
+  const { manager } = opts;
+  const store = manager.store;
+  const app = express();
+  app.disable('x-powered-by');
+
+  const hosts = new Set([`127.0.0.1:${opts.port}`, `localhost:${opts.port}`, `[::1]:${opts.port}`]);
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (!hosts.has(req.headers.host ?? '')) return void res.status(403).send('pw-monitor only answers on 127.0.0.1');
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      const origin = req.headers.origin;
+      if (origin && !hosts.has(origin.replace(/^https?:\/\//, ''))) return void res.status(403).json({ error: 'cross-origin request' });
+      if (!req.is('application/json')) return void res.status(415).json({ error: 'send application/json' });
+    }
+    next();
+  });
+  app.use(express.json({ limit: '256kb' }));
+
+  const runParam = (req: Request, res: Response): string | null => {
+    const id = String(req.params.id ?? req.query.run ?? '');
+    if (!RUN_ID.test(id) || !store.exists(id)) {
+      res.status(404).json({ error: 'run not found' });
+      return null;
+    }
+    return id;
+  };
+
+  app.get('/api/status', (_req, res) => void res.json(manager.status()));
+
+  app.get('/api/discovery', (_req, res) => {
+    const d = opts.getDiscovery();
+    if (!d) return void res.status(503).json({ error: 'discovery is still running' });
+    res.json(d);
+  });
+
+  app.post('/api/discovery/refresh', async (_req, res) => {
+    try {
+      res.json(await opts.refreshDiscovery());
+    } catch (e) {
+      res.status(500).json({ error: (e as Error).message });
+    }
+  });
+
+  app.get('/api/environment', (_req, res) => void res.json(currentEnvironment(manager.project.dir, opts.getDiscovery())));
+
+  app.get('/api/runs', (_req, res) => void res.json({ runs: store.list() }));
+
+  app.post('/api/runs', (req, res) => {
+    const discovery = opts.getDiscovery();
+    if (!discovery || discovery.error) {
+      return void res.status(503).json({ error: discovery?.error ?? 'discovery has not finished yet' });
+    }
+    try {
+      const run = validateRunRequest(req.body, discovery, (runId) =>
+        store.exists(runId) ? failingTestIds(readEvents(store.eventsFile(runId))) : null,
+      );
+      const meta = manager.start(run);
+      res.status(202).json(meta);
+    } catch (e) {
+      if (e instanceof RequestError) return void res.status(400).json({ error: e.message });
+      if (e instanceof ConflictError) return void res.status(409).json({ error: e.message });
+      res.status(500).json({ error: (e as Error).message });
+    }
+  });
+
+  app.post('/api/runs/current/stop', (req, res) => {
+    const grace = (req.body as { graceSeconds?: unknown } | undefined)?.graceSeconds;
+    if (grace !== undefined && (typeof grace !== 'number' || !Number.isInteger(grace) || grace < 1 || grace > 120)) {
+      return void res.status(400).json({ error: 'graceSeconds must be a whole number from 1 to 120' });
+    }
+    try {
+      res.status(202).json(manager.stop(grace as number | undefined));
+    } catch (e) {
+      if (e instanceof ConflictError) return void res.status(409).json({ error: e.message });
+      res.status(500).json({ error: (e as Error).message });
+    }
+  });
+
+  app.get('/api/runs/:id', (req, res) => {
+    const id = runParam(req, res);
+    if (id) res.json(store.read(id));
+  });
+
+  app.get('/api/runs/:id/events', (req, res) => {
+    const id = runParam(req, res);
+    if (!id) return;
+    res.type('application/x-ndjson').set('Cache-Control', 'no-store');
+    const file = store.eventsFile(id);
+    if (!fs.existsSync(file)) return void res.send('');
+    fs.createReadStream(file).pipe(res);
+  });
+
+  app.get('/api/runs/:id/log', (req, res) => {
+    const id = runParam(req, res);
+    if (id) res.type('text/plain; charset=utf-8').set('Cache-Control', 'no-store').send(store.logTail(id));
+  });
+
+  app.use('/api/runs/:id/report', (req, res, next) => {
+    const id = String(req.params.id);
+    if (!RUN_ID.test(id) || !store.exists(id)) return void res.status(404).send('run not found');
+    express.static(store.reportDir(id), { index: 'index.html', dotfiles: 'deny' })(req, res, next);
+  });
+
+  app.get('/api/artifact', (req, res) => {
+    const id = runParam(req, res);
+    if (!id) return;
+    const wanted = String(req.query.path ?? '');
+    if (!path.isAbsolute(wanted)) return void res.status(400).json({ error: 'bad path' });
+    if (!fs.existsSync(wanted)) return void res.status(410).json({ error: 'artifact is no longer on disk' });
+    const real = fs.realpathSync(wanted);
+    if (!isInside(real, fs.realpathSync(store.dir(id)))) {
+      return void res.status(403).json({ error: 'path is outside this run' });
+    }
+    const type = CONTENT_TYPES[path.extname(real).toLowerCase()];
+    if (!type) return void res.status(415).json({ error: 'unsupported artifact type' });
+    res.type(type).set('Cache-Control', 'no-store');
+    if (type === 'application/zip') res.attachment(path.basename(real));
+    fs.createReadStream(real).pipe(res);
+  });
+
+  app.get('/api/stream', (req, res) => {
+    res.set({
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-store',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+    res.flushHeaders();
+
+    const send = (event: string, data: unknown, id?: string) => {
+      res.write(`${id ? `id: ${id}\n` : ''}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+    const message = (m: StreamMessage) => send('message', m);
+
+    message({ kind: 'status', status: manager.status() });
+
+    // Resume: Last-Event-ID is "<runId>:<seq>". Same run → only newer events.
+    const last = String(req.headers['last-event-id'] ?? '');
+    const [lastRun, lastSeq] = [last.slice(0, last.lastIndexOf(':')), Number(last.slice(last.lastIndexOf(':') + 1))];
+    const current = manager.currentEvents();
+    if (current) {
+      const from = lastRun === current.runId && Number.isFinite(lastSeq) ? lastSeq : 0;
+      if (from === 0) message({ kind: 'reset', runId: current.runId });
+      for (const e of current.events) if (e.seq > from) send('event', e, `${e.runId}:${e.seq}`);
+    }
+
+    const onStatus = (status: ServerStatus) => message({ kind: 'status', status });
+    const onEvent = (runId: string, e: MonitorEvent) => send('event', e, `${runId}:${e.seq}`);
+    const onLog = (runId: string, text: string) => message({ kind: 'log', runId, text });
+    manager.on('status', onStatus);
+    manager.on('event', onEvent);
+    manager.on('log', onLog);
+    const keepAlive = setInterval(() => res.write(': keep-alive\n\n'), 15_000);
+    req.on('close', () => {
+      clearInterval(keepAlive);
+      manager.off('status', onStatus);
+      manager.off('event', onEvent);
+      manager.off('log', onLog);
+    });
+  });
+
+  app.use('/api', (_req, res) => void res.status(404).json({ error: 'not found' }));
+
+  // The dashboard.
+  app.use(express.static(opts.webDir, { index: 'index.html' }));
+  app.use((_req, res) => void res.sendFile(path.join(opts.webDir, 'index.html')));
+
+  return app;
+}

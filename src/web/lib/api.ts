@@ -1,33 +1,81 @@
+import type { Discovery, EnvironmentInfo, RunListItem, RunMeta, RunRequest } from '../../shared/api';
 import type { MonitorEvent } from '../../shared/events';
 
-export interface RunFile {
-  file: string;
-  size: number;
-  modified: number;
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
 }
 
-export async function listRuns(): Promise<RunFile[]> {
-  const res = await fetch('/api/runs');
-  if (!res.ok) throw new Error(`GET /api/runs: ${res.status}`);
-  return ((await res.json()) as { runs: RunFile[] }).runs;
+async function json<T>(res: Response): Promise<T> {
+  if (res.ok) return (await res.json()) as T;
+  let message = `${res.status} ${res.statusText}`;
+  try {
+    message = ((await res.json()) as { error?: string }).error ?? message;
+  } catch {
+    // not JSON
+  }
+  throw new ApiError(message, res.status);
 }
 
-export async function fetchEvents(file: string): Promise<MonitorEvent[]> {
-  const res = await fetch(`/api/runs/${encodeURIComponent(file)}/events`);
-  if (!res.ok) throw new Error(`events of ${file}: ${res.status}`);
-  const text = await res.text();
+const post = (url: string, body: unknown) =>
+  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
+
+export async function listRuns(): Promise<RunListItem[]> {
+  return (await json<{ runs: RunListItem[] }>(await fetch('/api/runs'))).runs;
+}
+
+export async function getRun(runId: string): Promise<RunMeta> {
+  return json<RunMeta>(await fetch(`/api/runs/${encodeURIComponent(runId)}`));
+}
+
+export async function fetchEvents(runId: string): Promise<MonitorEvent[]> {
+  const res = await fetch(`/api/runs/${encodeURIComponent(runId)}/events`);
+  if (!res.ok) throw new ApiError(`events of ${runId}: ${res.status}`, res.status);
   const events: MonitorEvent[] = [];
-  for (const line of text.split('\n')) {
+  for (const line of (await res.text()).split('\n')) {
     if (!line.trim()) continue;
     try {
       events.push(JSON.parse(line) as MonitorEvent);
     } catch {
-      // A half-written last line of a run still in progress; skip it.
+      // half-written last line
     }
   }
   return events;
 }
 
-export function artifactUrl(file: string, path: string): string {
-  return `/api/artifact?run=${encodeURIComponent(file)}&path=${encodeURIComponent(path)}`;
+export async function fetchLog(runId: string): Promise<string> {
+  const res = await fetch(`/api/runs/${encodeURIComponent(runId)}/log`);
+  return res.ok ? res.text() : '';
+}
+
+export async function getDiscovery(): Promise<Discovery> {
+  return json<Discovery>(await fetch('/api/discovery'));
+}
+
+export async function refreshDiscovery(): Promise<Discovery> {
+  return json<Discovery>(await post('/api/discovery/refresh', {}));
+}
+
+export async function startRun(request: RunRequest): Promise<RunMeta> {
+  return json<RunMeta>(await post('/api/runs', request));
+}
+
+export async function stopRun(graceSeconds: number): Promise<RunMeta> {
+  return json<RunMeta>(await post('/api/runs/current/stop', { graceSeconds }));
+}
+
+export function artifactUrl(runId: string, path: string): string {
+  return `/api/artifact?run=${encodeURIComponent(runId)}&path=${encodeURIComponent(path)}`;
+}
+
+export function reportUrl(runId: string): string {
+  return `/api/runs/${encodeURIComponent(runId)}/report/index.html`;
+}
+
+export async function getEnvironment(): Promise<EnvironmentInfo> {
+  return json<EnvironmentInfo>(await fetch('/api/environment'));
 }

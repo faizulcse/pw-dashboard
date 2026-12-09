@@ -25,6 +25,8 @@ export default defineConfig({
   reporter: [['list'], ['html', { open: 'never', outputFolder: './playwright-report' }]],
   metadata: {
     testEnv: process.env.TEST_ENV ?? 'local',
+    // Shows a variable added in the dashboard's Run dialog on the Configuration page.
+    sampleVar: process.env.SAMPLE_VAR ?? 'not set',
     apiToken: 'FAKE-TOKEN-must-not-appear',
   },
   use: {

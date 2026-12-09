@@ -85,7 +85,7 @@ export interface TestState extends TestDescriptor {
   finishedAt?: number;
 }
 
-export type RunPhase = RunStatus | 'running' | 'incomplete';
+export type RunPhase = RunStatus | 'running' | 'incomplete' | 'killed' | 'crashed';
 
 export interface Counts {
   total: number;
@@ -413,7 +413,7 @@ export function applyEvent(state: RunState | null, event: MonitorEvent): RunStat
         else tests[id] = t;
       }
       next.tests = tests;
-      next.phase = event.status;
+      next.phase = event.reason ?? event.status;
       next.endTime = event.startTime + event.duration;
       next.duration = event.duration;
       const lanes: Record<number, WorkerLane> = {};

@@ -206,12 +206,14 @@ export function Dialog({
   title,
   children,
   footer,
+  size = 'sm',
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children: ReactNode;
   footer?: ReactNode;
+  size?: 'sm' | 'lg';
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -224,9 +226,12 @@ export function Dialog({
     <dialog
       ref={ref}
       onClose={onClose}
-      className="m-auto w-[min(440px,92vw)] rounded-xl border border-line bg-surface p-0 text-ink shadow-xl"
+      className={cn(
+        'm-auto max-h-[calc(100vh-2rem)] flex-col rounded-xl border border-line bg-surface p-0 text-ink shadow-xl open:flex',
+        size === 'lg' ? 'w-[min(680px,94vw)]' : 'w-[min(440px,92vw)]',
+      )}
     >
-      <div className="p-5">
+      <div className="min-h-0 overflow-y-auto p-5">
         <h2 className="text-base font-semibold">{title}</h2>
         <div className="mt-2 text-sm text-ink-2">{children}</div>
       </div>

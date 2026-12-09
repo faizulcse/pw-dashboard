@@ -13,12 +13,17 @@ import {
   SlidersHorizontal,
   Sun,
   TriangleAlert,
+  X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Discovery, RunMeta, RunRequest } from '../shared/api';
+import { ExecutionButtons, RunDialog, StopDialog } from './components/RunControls';
 import { TestDetail } from './components/TestDetail';
 import { Empty, PhaseBadge, Segmented, Select } from './components/ui';
+import { ApiError, getDiscovery, getRun, refreshDiscovery, startRun, stopRun } from './lib/api';
+import { ControlContext, type Control } from './lib/control';
 import { cn, formatDateTime } from './lib/format';
-import { useApplyTheme, useHistory, useReplayedRun, useRunFiles, useSettings, useTicker } from './lib/hooks';
+import { useApplyTheme, useHistory, useReplayedRun, useRunList, useServer, useSettings, useTicker } from './lib/hooks';
 import { Config } from './pages/Config';
 import { Explorer } from './pages/Explorer';
 import { Failures } from './pages/Failures';
@@ -38,14 +43,22 @@ const NAV: { id: PageId; label: string; icon: typeof Activity }[] = [
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
 ];
 
+const OUTCOME_LABEL: Record<string, string> = {
+  running: 'running',
+  passed: 'passed',
+  failed: 'failed',
+  timedout: 'timed out',
+  interrupted: 'interrupted',
+  stopped: 'stopped',
+  killed: 'killed',
+  crashed: 'crashed',
+  error: 'error',
+};
+
 function readRoute(): { page: PageId; param?: string } {
   const [, page, param] = window.location.hash.split('/');
   const id = NAV.find((n) => n.id === page)?.id ?? 'overview';
   return { page: id, param: param ? decodeURIComponent(param) : undefined };
-}
-
-function readRun(): string | undefined {
-  return new URLSearchParams(window.location.search).get('run') ?? undefined;
 }
 
 export function App() {
@@ -53,8 +66,14 @@ export function App() {
   const theme = useApplyTheme(settings.theme);
   const [route, setRoute] = useState(readRoute);
   const [testId, setTestId] = useState<string>();
-  const { files, error: filesError } = useRunFiles();
-  const [file, setFile] = useState<string | undefined>(readRun);
+  const server = useServer();
+  const { runs, error: runsError } = useRunList(server.runsVersion);
+  const [selected, setSelected] = useState<string | undefined>(() => new URLSearchParams(window.location.search).get('run') ?? undefined);
+  const [discovery, setDiscovery] = useState<Discovery>();
+  const [toast, setToast] = useState<string>();
+  const [stopOpen, setStopOpen] = useState(false);
+  const [runDialog, setRunDialog] = useState<{ open: boolean; prefill?: RunRequest }>({ open: false });
+  const [viewedMeta, setViewedMeta] = useState<RunMeta>();
 
   useEffect(() => {
     const onHash = () => setRoute(readRoute());
@@ -62,194 +81,325 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  // Default to the newest recorded run, and follow a new run when one starts
-  // while the newest run was being viewed.
-  const newestRef = useRef<string | undefined>(undefined);
+  // Discovery: load once the server has it, again after each refresh.
+  const discoveryAt = server.status?.discovery?.at;
+  const discoveryError = server.status?.discovery?.error;
   useEffect(() => {
-    const newest = files[0]?.file;
-    if (!newest) return;
-    if (!file || (newestRef.current && newest !== newestRef.current && file === newestRef.current)) setFile(newest);
-    newestRef.current = newest;
-  }, [file, files]);
+    if (!discoveryAt) return;
+    getDiscovery()
+      .then(setDiscovery)
+      .catch(() => undefined);
+  }, [discoveryAt]);
+
+  // Follow the live run: a new run is selected as soon as it starts.
+  const liveRunId = server.status?.current?.runId;
+  const busy = !!server.status && server.status.phase !== 'idle';
+  const lastLive = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (liveRunId && busy && liveRunId !== lastLive.current) {
+      lastLive.current = liveRunId;
+      setSelected(liveRunId);
+      setTestId(undefined);
+    }
+  }, [liveRunId, busy]);
+
+  // Otherwise default to the newest stored run.
+  useEffect(() => {
+    if (!selected && runs.length) setSelected(runs[0].runId);
+  }, [selected, runs]);
 
   useEffect(() => {
-    if (!file) return;
+    if (!selected) return;
     const url = new URL(window.location.href);
-    url.searchParams.set('run', file);
+    url.searchParams.set('run', selected);
     window.history.replaceState(null, '', url);
-    setTestId(undefined);
-  }, [file]);
+  }, [selected]);
+
+  const viewingLive = !!selected && selected === server.liveRunId && !!server.live;
+  const view = useReplayedRun(viewingLive ? undefined : selected, settings.replaySpeed, settings.autoplay);
+  const state = viewingLive ? server.live : view.state;
+  const replay = viewingLive ? null : view.replay;
+
+  // Meta of the viewed run (report link, outcome).
+  const listedOutcome = runs.find((r) => r.runId === selected)?.outcome;
+  const current = server.status?.current;
+  useEffect(() => {
+    if (!selected) return setViewedMeta(undefined);
+    if (current?.runId === selected) return setViewedMeta(current);
+    let alive = true;
+    getRun(selected)
+      .then((m) => alive && setViewedMeta(m))
+      .catch(() => alive && setViewedMeta(undefined));
+    return () => {
+      alive = false;
+    };
+  }, [selected, listedOutcome, current]);
+
+  const clock = useCallback(() => replay?.clock() ?? Date.now(), [replay]);
+  const ticking = viewingLive ? state?.phase === 'running' : !!replay?.playing;
+  const ticked = useTicker(ticking, clock);
+  // The ticker can lag the newest event by one tick; never show time before it.
+  const now = Math.max(ticked, state?.lastEventTs ?? 0);
+  const { entries, loading: historyLoading } = useHistory(runs, route.page === 'history');
+  const selectedTest = state && testId ? state.tests[testId] : undefined;
 
   const go = useCallback((page: PageId, param?: string) => {
     window.location.hash = `/${page}${param ? `/${encodeURIComponent(param)}` : ''}`;
   }, []);
 
-  const view = useReplayedRun(file, settings.replaySpeed, settings.autoplay);
-  const replay = view.replay;
-  const clock = useCallback(() => replay?.clock() ?? Date.now(), [replay]);
-  const ticked = useTicker(!!replay?.playing || view.live, clock);
-  const { entries, loading: historyLoading } = useHistory(route.page === 'history' ? files : []);
-  const state = view.state;
-  // The ticker can lag the newest event by one tick; never show time before it.
-  const now = Math.max(ticked, state?.lastEventTs ?? 0);
-  const selectedTest = state && testId ? state.tests[testId] : undefined;
+  const showError = useCallback((e: unknown) => {
+    setToast(e instanceof ApiError || e instanceof Error ? e.message : String(e));
+  }, []);
 
-  const runOptions = useMemo(
-    () => files.map((f) => ({ value: f.file, label: `${f.file.replace(/\.ndjson$/, '')} · ${formatDateTime(f.modified)}` })),
-    [files],
+  const control: Control = useMemo(
+    () => ({
+      connection: server.connection,
+      status: server.status,
+      discovery,
+      discoveryError,
+      busy,
+      viewedMeta,
+      viewingLive,
+      log: server.log,
+      start: async (request) => {
+        try {
+          const meta = await startRun({ stopGraceSeconds: settings.stopGraceSeconds, ...request });
+          lastLive.current = meta.runId;
+          setSelected(meta.runId);
+          setTestId(undefined);
+          setToast(undefined);
+          return true;
+        } catch (e) {
+          showError(e);
+          return false;
+        }
+      },
+      requestStop: () => setStopOpen(true),
+      openRunDialog: (prefill) => setRunDialog({ open: true, prefill }),
+      refreshDiscovery: async () => {
+        try {
+          setDiscovery(await refreshDiscovery());
+        } catch (e) {
+          showError(e);
+        }
+      },
+    }),
+    [server.connection, server.status, server.log, discovery, discoveryError, busy, viewedMeta, viewingLive, settings.stopGraceSeconds, showError],
   );
 
-  const current = NAV.find((n) => n.id === route.page)!;
-  const props = state && file ? { state, file, now, openTest: setTestId, go, param: route.param } : null;
+  const runOptions = useMemo(
+    () =>
+      runs.map((r) => ({
+        value: r.runId,
+        label: `${r.runId.replace(/^run-/, '')} · ${formatDateTime(r.startedAt)} · ${OUTCOME_LABEL[r.outcome] ?? r.outcome}`,
+      })),
+    [runs],
+  );
+
+  const page = NAV.find((n) => n.id === route.page)!;
+  const props = state && selected ? { state, runId: selected, now, openTest: setTestId, go, param: route.param } : null;
+  const grace = current?.request.stopGraceSeconds ?? settings.stopGraceSeconds;
+
+  const connectionLabel =
+    server.connection === 'open'
+      ? busy
+        ? 'Connected · run in progress'
+        : 'Connected'
+      : server.connection === 'reconnecting'
+        ? 'Reconnecting… nothing is lost'
+        : 'Connecting…';
 
   return (
-    <div className="flex h-full">
-      <aside className="hidden w-56 shrink-0 flex-col border-r border-line bg-surface md:flex">
-        <div className="flex items-center gap-2 px-4 py-4">
-          <FlaskConical size={20} className="text-accent" />
-          <div>
-            <div className="text-sm font-semibold">Playwright Monitor</div>
-            <div className="text-[11px] text-ink-2">pw-monitor</div>
-          </div>
-        </div>
-        <nav className="flex-1 space-y-0.5 px-2" aria-label="Sections">
-          {NAV.map((n) => (
-            <a
-              key={n.id}
-              href={`#/${n.id}`}
-              aria-current={route.page === n.id ? 'page' : undefined}
-              className={cn(
-                'flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm',
-                route.page === n.id ? 'bg-surface-2 font-medium text-ink' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
-              )}
-            >
-              <n.icon size={16} />
-              {n.label}
-              {n.id === 'failures' && state && state.counts.failed + state.counts.timedOut > 0 && (
-                <span className="ml-auto rounded-full bg-surface-2 px-1.5 text-[11px] text-ink tabular">
-                  {state.counts.failed + state.counts.timedOut}
-                </span>
-              )}
-            </a>
-          ))}
-        </nav>
-        <div className="space-y-1 border-t border-line p-4 text-[11px] text-ink-2">
-          <div className="flex items-center gap-1.5">
-            <span
-              className="size-2 rounded-full"
-              style={{ background: filesError ? 'var(--st-failed)' : view.live ? 'var(--st-running)' : 'var(--st-passed)' }}
-            />
-            {filesError ? 'Server unreachable' : view.live ? 'Connected · following a live run' : 'Connected · recorded runs'}
-          </div>
-          <div>{view.live ? 'New events every second.' : 'New runs appear here as they start.'}</div>
-        </div>
-      </aside>
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex flex-wrap items-center gap-3 border-b border-line bg-surface px-5 py-3">
-          <div className="mr-auto min-w-0">
-            <div className="flex items-center gap-3">
-              <h1 className="text-lg font-semibold">{current.label}</h1>
-              {state && <PhaseBadge phase={state.phase} />}
+    <ControlContext.Provider value={control}>
+      <div className="flex h-full">
+        <aside className="hidden w-56 shrink-0 flex-col border-r border-line bg-surface md:flex">
+          <div className="flex items-center gap-2 px-4 py-4">
+            <FlaskConical size={20} className="text-accent" />
+            <div className="min-w-0">
+              <div className="text-sm font-semibold">Playwright Monitor</div>
+              <div className="truncate text-[11px] text-ink-2" title={server.status?.project.dir}>
+                {server.status?.project.name ?? 'pw-monitor'}
+              </div>
             </div>
-            {state && <div className="mt-0.5 font-mono text-xs text-ink-2">Execution ID: {state.runId}</div>}
           </div>
-
-          {files.length > 0 && (
-            <Select label="Recorded run" value={file ?? ''} onChange={setFile} options={runOptions} className="w-80" />
-          )}
-
-          {view.live && (
-            <span className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs font-medium">
-              <span className="pulse size-2 rounded-full" style={{ background: 'var(--st-running)' }} />
-              Following live run
-            </span>
-          )}
-
-          {replay && !view.live && (
-            <div className="flex items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-1.5 py-1">
-              <button
-                onClick={replay.playing ? replay.pause : replay.play}
-                className="rounded p-1 text-ink hover:bg-surface"
-                aria-label={replay.playing ? 'Pause replay' : 'Play replay'}
+          <nav className="flex-1 space-y-0.5 px-2" aria-label="Sections">
+            {NAV.map((n) => (
+              <a
+                key={n.id}
+                href={`#/${n.id}`}
+                aria-current={route.page === n.id ? 'page' : undefined}
+                className={cn(
+                  'flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm',
+                  route.page === n.id ? 'bg-surface-2 font-medium text-ink' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
+                )}
               >
-                {replay.playing ? <Pause size={15} /> : <Play size={15} />}
-              </button>
-              <button onClick={replay.restart} className="rounded p-1 text-ink hover:bg-surface" aria-label="Replay from the start">
-                <RotateCcw size={15} />
-              </button>
-              <button onClick={replay.finish} className="rounded p-1 text-ink hover:bg-surface" aria-label="Skip to the end">
-                <FastForward size={15} />
-              </button>
-              <Segmented<number>
-                label="Replay speed"
-                value={replay.speed}
-                onChange={(s) => {
-                  replay.setSpeed(s);
-                  updateSettings({ replaySpeed: s });
+                <n.icon size={16} />
+                {n.label}
+                {n.id === 'failures' && state && state.counts.failed + state.counts.timedOut > 0 && (
+                  <span className="ml-auto rounded-full bg-surface-2 px-1.5 text-[11px] text-ink tabular">
+                    {state.counts.failed + state.counts.timedOut}
+                  </span>
+                )}
+              </a>
+            ))}
+          </nav>
+          <div className="space-y-1 border-t border-line p-4 text-[11px] text-ink-2" role="status">
+            <div className="flex items-center gap-1.5">
+              <span
+                className={cn('size-2 rounded-full', server.connection !== 'open' && 'pulse')}
+                style={{
+                  background: server.connection === 'open' ? (busy ? 'var(--st-running)' : 'var(--st-passed)') : 'var(--st-flaky)',
                 }}
-                options={[1, 2, 5, 20].map((s) => ({ value: s, label: `${s}×` }))}
               />
-              <span className="w-24 px-1 text-right text-[11px] text-ink-2 tabular">
-                {replay.finished ? 'replayed' : `event ${replay.position}/${replay.length}`}
+              {connectionLabel}
+            </div>
+            {server.status && <div>Playwright {server.status.project.playwrightVersion}</div>}
+          </div>
+        </aside>
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="flex flex-wrap items-center gap-3 border-b border-line bg-surface px-5 py-3">
+            <div className="mr-auto min-w-0">
+              <div className="flex items-center gap-3">
+                <h1 className="text-lg font-semibold">{page.label}</h1>
+                {state && <PhaseBadge phase={state.phase} />}
+              </div>
+              {state && <div className="mt-0.5 font-mono text-xs text-ink-2">Execution ID: {state.runId}</div>}
+            </div>
+
+            {runs.length > 0 && (
+              <Select
+                label="Run"
+                value={selected ?? ''}
+                onChange={(v) => {
+                  setSelected(v);
+                  setTestId(undefined);
+                }}
+                options={runOptions}
+                className="w-96"
+              />
+            )}
+
+            {viewingLive && state?.phase === 'running' && (
+              <span className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs font-medium">
+                <span className="pulse size-2 rounded-full" style={{ background: 'var(--st-running)' }} />
+                Live
               </span>
+            )}
+
+            {replay && (
+              <div className="flex items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-1.5 py-1">
+                <button
+                  onClick={replay.playing ? replay.pause : replay.play}
+                  className="rounded p-1 text-ink hover:bg-surface"
+                  aria-label={replay.playing ? 'Pause replay' : 'Replay this run'}
+                >
+                  {replay.playing ? <Pause size={15} /> : <Play size={15} />}
+                </button>
+                <button onClick={replay.restart} className="rounded p-1 text-ink hover:bg-surface" aria-label="Replay from the start">
+                  <RotateCcw size={15} />
+                </button>
+                <button onClick={replay.finish} className="rounded p-1 text-ink hover:bg-surface" aria-label="Skip to the end">
+                  <FastForward size={15} />
+                </button>
+                <Segmented<number>
+                  label="Replay speed"
+                  value={replay.speed}
+                  onChange={(s) => {
+                    replay.setSpeed(s);
+                    updateSettings({ replaySpeed: s });
+                  }}
+                  options={[1, 2, 5, 20].map((s) => ({ value: s, label: `${s}×` }))}
+                />
+              </div>
+            )}
+
+            <button
+              onClick={() => updateSettings({ theme: theme === 'dark' ? 'light' : 'dark' })}
+              className="rounded-md border border-line p-2 text-ink-2 hover:text-ink"
+              aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+            >
+              {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+            </button>
+          </header>
+
+          {toast && (
+            <div role="alert" className="flex items-start gap-3 border-b border-line bg-[color:var(--st-failed)]/10 px-5 py-2.5 text-sm">
+              <TriangleAlert size={16} className="mt-0.5 shrink-0" style={{ color: 'var(--st-failed)' }} />
+              <pre className="flex-1 font-sans whitespace-pre-wrap">{toast}</pre>
+              <button onClick={() => setToast(undefined)} aria-label="Dismiss" className="text-ink-2 hover:text-ink">
+                <X size={16} />
+              </button>
             </div>
           )}
 
-          <button
-            onClick={() => updateSettings({ theme: theme === 'dark' ? 'light' : 'dark' })}
-            className="rounded-md border border-line p-2 text-ink-2 hover:text-ink"
-            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-          >
-            {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
-          </button>
-        </header>
-
-        <main className="flex-1 overflow-y-auto p-5">
-          {route.page === 'settings' ? (
-            <Settings settings={settings} update={updateSettings} />
-          ) : route.page === 'history' ? (
-            <History
-              entries={entries}
-              loading={historyLoading}
-              currentFile={file}
-              onOpen={(f) => {
-                setFile(f);
-                go('overview');
-              }}
-            />
-          ) : filesError ? (
-            <Empty>Cannot reach the pw-monitor server: {filesError}</Empty>
-          ) : !files.length ? (
-            <Empty>
-              No recorded runs yet. Run your tests with the pw-monitor reporter, then reload.
-              <br />
-              <code className="mt-2 inline-block rounded bg-surface-2 px-2 py-1 text-xs">npm run sample -- --reporter=dot,$PWD/dist/reporter.cjs</code>
-            </Empty>
-          ) : view.error ? (
-            <Empty>Could not load {file}: {view.error}</Empty>
-          ) : !props ? (
-            <Empty>Loading run…</Empty>
-          ) : route.page === 'overview' ? (
-            <Overview {...props} />
-          ) : route.page === 'live' ? (
-            <Live {...props} />
-          ) : route.page === 'explorer' ? (
-            <Explorer {...props} />
-          ) : route.page === 'failures' ? (
-            <Failures {...props} />
-          ) : (
-            <Config {...props} />
+          {viewedMeta && (viewedMeta.outcome === 'error' || viewedMeta.outcome === 'crashed') && viewedMeta.message && (
+            <div role="alert" className="border-b border-line bg-surface-2 px-5 py-2.5 text-sm">
+              <strong className="font-semibold">{viewedMeta.outcome === 'error' ? 'The run did not start:' : 'The runner crashed:'}</strong>
+              <pre className="mt-1 max-h-40 overflow-auto text-xs whitespace-pre-wrap text-ink-2">{viewedMeta.message}</pre>
+            </div>
           )}
-        </main>
-      </div>
 
-      {selectedTest && state && file && (
-        <>
-          <div className="fixed inset-0 z-30 bg-black/20" onClick={() => setTestId(undefined)} aria-hidden />
-          <TestDetail run={state} file={file} test={selectedTest} now={now} onClose={() => setTestId(undefined)} />
-        </>
-      )}
-    </div>
+          <main className="flex-1 overflow-y-auto p-5">
+            {route.page === 'settings' ? (
+              <Settings settings={settings} update={updateSettings} />
+            ) : route.page === 'history' ? (
+              <History
+                entries={entries}
+                loading={historyLoading}
+                currentRunId={selected}
+                onOpen={(r) => {
+                  setSelected(r);
+                  go('overview');
+                }}
+              />
+            ) : runsError && !server.status ? (
+              <Empty>Cannot reach the pw-monitor server: {runsError}</Empty>
+            ) : !selected && !runs.length ? (
+              <Empty>
+                <p>No runs yet. Start one here, or use Run… to pick projects, tags or files.</p>
+                <div className="mt-6 flex justify-center">
+                  <ExecutionButtons state={null} />
+                </div>
+              </Empty>
+            ) : viewedMeta?.outcome === 'error' && !state ? (
+              <Empty>This run stopped before any test started. The reason is shown above.</Empty>
+            ) : view.error && !viewingLive ? (
+              <Empty>
+                Could not load {selected}: {view.error}
+              </Empty>
+            ) : !props ? (
+              <Empty>{busy && selected === current?.runId ? 'Starting Playwright…' : 'Loading run…'}</Empty>
+            ) : route.page === 'overview' ? (
+              <Overview {...props} />
+            ) : route.page === 'live' ? (
+              <Live {...props} />
+            ) : route.page === 'explorer' ? (
+              <Explorer {...props} />
+            ) : route.page === 'failures' ? (
+              <Failures {...props} />
+            ) : (
+              <Config {...props} />
+            )}
+          </main>
+        </div>
+
+        {selectedTest && state && selected && (
+          <>
+            <div className="fixed inset-0 z-30 bg-black/20" onClick={() => setTestId(undefined)} aria-hidden />
+            <TestDetail run={state} runId={selected} test={selectedTest} now={now} onClose={() => setTestId(undefined)} />
+          </>
+        )}
+
+        <StopDialog
+          open={stopOpen}
+          onClose={() => setStopOpen(false)}
+          graceSeconds={grace}
+          running={server.live?.counts.running ?? 0}
+          onConfirm={() => void stopRun(grace).catch(showError)}
+        />
+        <RunDialog open={runDialog.open} prefill={runDialog.prefill} settings={settings} onClose={() => setRunDialog({ open: false })} />
+      </div>
+    </ControlContext.Provider>
   );
 }

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { summarize, type RunSummary } from '../../shared/analytics';
+import type { RunListItem, ServerStatus, StreamMessage } from '../../shared/api';
 import type { MonitorEvent } from '../../shared/events';
 import { applyEvent, environmentOf, markIncomplete, reduceEvents, type RunState } from '../../shared/run-state';
-import { fetchEvents, listRuns, type RunFile } from './api';
+import { fetchEvents, fetchLog, listRuns } from './api';
 import { ReplayPlayer } from './replay';
 
 /* ---------- settings (localStorage) ---------- */
@@ -64,39 +65,114 @@ export function useApplyTheme(choice: ThemeChoice): 'light' | 'dark' {
   return theme;
 }
 
+/* ---------- server connection: one event stream ---------- */
+
+export type Connection = 'connecting' | 'open' | 'reconnecting';
+
+export interface ServerView {
+  connection: Connection;
+  status: ServerStatus | null;
+  /** The run streamed live (in progress, or the one that just ended). */
+  live: RunState | null;
+  liveRunId?: string;
+  /** Runner output of the live run. */
+  log: string;
+  /** Changes whenever the list of stored runs may have changed. */
+  runsVersion: number;
+}
+
+const MAX_LOG = 256 * 1024;
+
+/**
+ * Subscribes to /api/stream. EventSource reconnects on its own and sends the
+ * last event id ("<runId>:<seq>"), so the server resends only what was missed.
+ */
+export function useServer(): ServerView {
+  const [connection, setConnection] = useState<Connection>('connecting');
+  const [status, setStatus] = useState<ServerStatus | null>(null);
+  const [live, setLive] = useState<RunState | null>(null);
+  const [liveRunId, setLiveRunId] = useState<string>();
+  const [log, setLog] = useState('');
+  const [runsVersion, setRunsVersion] = useState(0);
+  const stateRef = useRef<RunState | null>(null);
+  const runRef = useRef<string | undefined>(undefined);
+  const frame = useRef<number | null>(null);
+  const lastKey = useRef('');
+
+  useEffect(() => {
+    const source = new EventSource('/api/stream');
+    const flush = () => {
+      frame.current = null;
+      setLive(stateRef.current);
+    };
+    const schedule = () => {
+      if (frame.current === null) frame.current = requestAnimationFrame(flush);
+    };
+    const switchRun = (runId: string) => {
+      if (runRef.current === runId) return;
+      runRef.current = runId;
+      stateRef.current = null;
+      setLiveRunId(runId);
+      setLog('');
+      void fetchLog(runId).then((text) => runRef.current === runId && setLog((cur) => (cur ? cur : text)));
+    };
+
+    source.onopen = () => setConnection('open');
+    source.onerror = () => setConnection(source.readyState === EventSource.CLOSED ? 'connecting' : 'reconnecting');
+    source.addEventListener('message', (m) => {
+      const msg = JSON.parse((m as MessageEvent<string>).data) as StreamMessage;
+      if (msg.kind === 'status') {
+        setStatus(msg.status);
+        const key = `${msg.status.phase}|${msg.status.current?.runId}|${msg.status.current?.outcome}`;
+        if (key !== lastKey.current) {
+          lastKey.current = key;
+          setRunsVersion((v) => v + 1);
+        }
+      } else if (msg.kind === 'reset') {
+        switchRun(msg.runId);
+        stateRef.current = null;
+        schedule();
+      } else if (msg.kind === 'log' && msg.runId === runRef.current) {
+        setLog((cur) => (cur + msg.text).slice(-MAX_LOG));
+      }
+    });
+    source.addEventListener('event', (m) => {
+      const e = JSON.parse((m as MessageEvent<string>).data) as MonitorEvent;
+      switchRun(e.runId);
+      stateRef.current = applyEvent(stateRef.current, e);
+      schedule();
+    });
+    return () => {
+      source.close();
+      if (frame.current !== null) cancelAnimationFrame(frame.current);
+    };
+  }, []);
+
+  return { connection, status, live, liveRunId, log, runsVersion };
+}
+
 /* ---------- run list ---------- */
 
-export function useRunFiles(): { files: RunFile[]; error?: string; reload: () => void } {
-  const [files, setFiles] = useState<RunFile[]>([]);
+export function useRunList(version: number): { runs: RunListItem[]; error?: string } {
+  const [runs, setRuns] = useState<RunListItem[]>([]);
   const [error, setError] = useState<string>();
-  const [tick, setTick] = useState(0);
   useEffect(() => {
     let alive = true;
-    const load = () =>
-      listRuns()
-        .then((f) => {
-          if (!alive) return;
-          setFiles((prev) => (JSON.stringify(prev) === JSON.stringify(f) ? prev : f));
-          setError(undefined);
-        })
-        .catch((e: Error) => alive && setError(e.message));
-    void load();
-    // New runs show up on their own (the reporter creates a file as a run starts).
-    const id = setInterval(load, 2_000);
+    listRuns()
+      .then((r) => {
+        if (!alive) return;
+        setRuns((prev) => (JSON.stringify(prev) === JSON.stringify(r) ? prev : r));
+        setError(undefined);
+      })
+      .catch((e: Error) => alive && setError(e.message));
     return () => {
       alive = false;
-      clearInterval(id);
     };
-  }, [tick]);
-  return { files, error, reload: () => setTick((t) => t + 1) };
+  }, [version]);
+  return { runs, error };
 }
 
 /* ---------- replayed run ---------- */
-
-/** How often a run still being recorded is re-read. */
-const FOLLOW_POLL_MS = 1_000;
-/** A run with no new events for this long is treated as ended (killed or crashed). */
-const FOLLOW_IDLE_MS = 60_000;
 
 export interface ReplayControls {
   playing: boolean;
@@ -114,37 +190,34 @@ export interface ReplayControls {
 
 export interface RunView {
   state: RunState | null;
-  /** The run is still being recorded and new events are followed as they arrive. */
-  live: boolean;
   loading: boolean;
   error?: string;
   replay: ReplayControls | null;
 }
 
 /**
- * Replays one recorded run through the shared reducer. Batches arriving
- * within a frame are folded together and rendered once.
+ * Replays one stored run through the shared reducer. Batches arriving within
+ * a frame are folded together and rendered once. Pass no runId to disable.
  */
-export function useReplayedRun(file: string | undefined, speed: number, autoplay: boolean): RunView {
+export function useReplayedRun(runId: string | undefined, speed: number, autoplay: boolean): RunView {
   const [state, setState] = useState<RunState | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
   const [, force] = useState(0);
-  const [live, setLive] = useState(false);
   const playerRef = useRef<ReplayPlayer | null>(null);
   const stateRef = useRef<RunState | null>(null);
   const frame = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!file) return;
+    playerRef.current?.dispose();
+    playerRef.current = null;
+    setState(null);
+    stateRef.current = null;
+    if (!runId) return;
     let alive = true;
     setLoading(true);
     setError(undefined);
-    setState(null);
-    setLive(false);
-    stateRef.current = null;
-    let poll: ReturnType<typeof setInterval> | null = null;
-    fetchEvents(file)
+    fetchEvents(runId)
       .then((events) => {
         if (!alive) return;
         const flush = () => {
@@ -160,40 +233,12 @@ export function useReplayedRun(file: string | undefined, speed: number, autoplay
         const player = new ReplayPlayer(events, deliver, () => force((n) => n + 1), speed);
         playerRef.current = player;
         setLoading(false);
-
-        // A run still being recorded: show what exists now, then follow the file.
-        const ended = events.some((e) => e.type === 'run.end');
-        const lastTs = events.at(-1)?.ts ?? 0;
-        if (!ended && Date.now() - lastTs < FOLLOW_IDLE_MS) {
-          player.finish();
-          setLive(true);
-          let known = events.length;
-          let lastNew = Date.now();
-          poll = setInterval(() => {
-            fetchEvents(file)
-              .then((all) => {
-                if (!alive) return;
-                if (all.length > known) {
-                  deliver(all.slice(known), false);
-                  known = all.length;
-                  lastNew = Date.now();
-                }
-                const done = all.some((e) => e.type === 'run.end');
-                if (done || Date.now() - lastNew > FOLLOW_IDLE_MS) {
-                  if (poll) clearInterval(poll);
-                  poll = null;
-                  setLive(false);
-                }
-              })
-              .catch(() => undefined);
-          }, FOLLOW_POLL_MS);
-        } else if (autoplay) player.play();
+        if (autoplay) player.play();
         else player.finish();
       })
       .catch((e: Error) => alive && (setError(e.message), setLoading(false)));
     return () => {
       alive = false;
-      if (poll) clearInterval(poll);
       playerRef.current?.dispose();
       playerRef.current = null;
       if (frame.current !== null) cancelAnimationFrame(frame.current);
@@ -201,20 +246,17 @@ export function useReplayedRun(file: string | undefined, speed: number, autoplay
     };
     // speed and autoplay are read at load; later speed changes go through setSpeed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [file]);
+  }, [runId]);
 
   const player = playerRef.current;
-  const liveRef = useRef(live);
-  liveRef.current = live;
-  const clock = useCallback(() => (liveRef.current ? Date.now() : (playerRef.current?.clock() ?? Date.now())), []);
+  const clock = useCallback(() => playerRef.current?.clock() ?? Date.now(), []);
   const finishedState = useMemo(
-    () => (state && player?.finished && !live ? markIncomplete(state) : state),
-    [state, player?.finished, live],
+    () => (state && player?.finished ? markIncomplete(state) : state),
+    [state, player?.finished],
   );
 
   return {
     state: finishedState,
-    live,
     loading,
     error,
     replay: player
@@ -249,28 +291,39 @@ export function useTicker(active: boolean, clock: () => number, ms = 250): numbe
   return active ? now : clock();
 }
 
-/* ---------- history (all recorded runs, fully folded) ---------- */
+/* ---------- history (all stored runs, fully folded) ---------- */
 
 export interface HistoryEntry {
-  file: string;
+  runId: string;
+  item: RunListItem;
   state: RunState;
   summary: RunSummary;
 }
 
-export function useHistory(files: RunFile[]): { entries: HistoryEntry[]; loading: boolean } {
+const historyCache = new Map<string, HistoryEntry>();
+
+export function useHistory(runs: RunListItem[], enabled: boolean): { entries: HistoryEntry[]; loading: boolean } {
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(false);
-  const key = files.map((f) => `${f.file}:${f.modified}`).join('|');
+  const key = runs.map((r) => `${r.runId}:${r.size}:${r.outcome}`).join('|');
   useEffect(() => {
+    if (!enabled) return;
     let alive = true;
     setLoading(true);
     Promise.all(
-      files.map(async (f) => {
-        const reduced = reduceEvents(await fetchEvents(f.file));
-        if (!reduced) return null;
-        const state = markIncomplete(reduced);
-        return { file: f.file, state, summary: summarize(state, environmentOf(state.config)) };
-      }),
+      runs
+        .filter((r) => r.outcome !== 'running')
+        .map(async (r) => {
+          const cacheKey = `${r.runId}:${r.size}:${r.outcome}`;
+          const cached = historyCache.get(cacheKey);
+          if (cached) return cached;
+          const reduced = reduceEvents(await fetchEvents(r.runId));
+          if (!reduced) return null;
+          const state = markIncomplete(reduced);
+          const entry = { runId: r.runId, item: r, state, summary: summarize(state, environmentOf(state.config)) };
+          historyCache.set(cacheKey, entry);
+          return entry;
+        }),
     )
       .then((list) => {
         if (!alive) return;
@@ -282,6 +335,6 @@ export function useHistory(files: RunFile[]): { entries: HistoryEntry[]; loading
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, enabled]);
   return { entries, loading };
 }

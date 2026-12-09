@@ -1,0 +1,187 @@
+/**
+ * Turns a RunRequest into Playwright CLI arguments. Everything is checked
+ * against discovery (projects, files, tags, test ids exist); free text is
+ * length-limited and must compile as a regular expression. The result is an
+ * argv array for spawn without a shell, so nothing can inject a command.
+ */
+import {
+  ENVIRONMENT_NAME,
+  ENV_KEY,
+  MAX_ENV_VALUE,
+  MAX_ENV_VARS,
+  reservedEnvKey,
+  type Discovery,
+  type RunRequest,
+} from '../shared/api';
+import type { TestDescriptor } from '../shared/events';
+
+export class RequestError extends Error {}
+
+export interface ValidatedRun {
+  /** Arguments after `test -c <wrapper>`. */
+  args: string[];
+  env: Record<string, string>;
+  graceSeconds: number;
+  request: RunRequest;
+}
+
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function int(value: unknown, name: string, min: number, max: number): number | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    throw new RequestError(`${name} must be a whole number from ${min} to ${max}`);
+  }
+  return value;
+}
+
+function stringList(value: unknown, name: string, max = 500): string[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > max || value.some((v) => typeof v !== 'string')) {
+    throw new RequestError(`${name} must be a list of text values`);
+  }
+  return [...new Set(value as string[])];
+}
+
+const KNOWN = new Set([
+  'projects',
+  'files',
+  'tags',
+  'grep',
+  'testIds',
+  'failedFrom',
+  'workers',
+  'retries',
+  'headed',
+  'environment',
+  'env',
+  'stopGraceSeconds',
+]);
+
+/**
+ * @param failedTests resolves `failedFrom` to the failing tests of that run
+ */
+export function validateRunRequest(
+  body: unknown,
+  discovery: Discovery,
+  failedTests: (runId: string) => string[] | null,
+): ValidatedRun {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new RequestError('expected a JSON object');
+  const raw = body as Record<string, unknown>;
+  const unknown = Object.keys(raw).filter((k) => !KNOWN.has(k));
+  if (unknown.length) throw new RequestError(`unknown field(s): ${unknown.join(', ')}`);
+
+  const projectNames = new Set(discovery.projects.map((p) => p.name));
+  const projects = stringList(raw.projects, 'projects');
+  for (const p of projects) if (!projectNames.has(p)) throw new RequestError(`unknown project: ${p}`);
+
+  const fileSet = new Set(discovery.files);
+  const files = stringList(raw.files, 'files');
+  for (const f of files) if (!fileSet.has(f)) throw new RequestError(`not a discovered test file: ${f}`);
+
+  const tagSet = new Set(discovery.tags);
+  const tags = stringList(raw.tags, 'tags');
+  for (const t of tags) if (!tagSet.has(t)) throw new RequestError(`unknown tag: ${t}`);
+
+  let grep: string | undefined;
+  if (raw.grep !== undefined && raw.grep !== '') {
+    if (typeof raw.grep !== 'string' || raw.grep.length > 200) throw new RequestError('grep must be text of at most 200 characters');
+    try {
+      new RegExp(raw.grep);
+    } catch {
+      throw new RequestError('grep is not a valid regular expression');
+    }
+    grep = raw.grep;
+  }
+
+  let testIds = stringList(raw.testIds, 'testIds', 5000);
+  if (raw.failedFrom !== undefined) {
+    if (typeof raw.failedFrom !== 'string') throw new RequestError('failedFrom must be a run id');
+    const failed = failedTests(raw.failedFrom);
+    if (failed === null) throw new RequestError(`run not found: ${raw.failedFrom}`);
+    if (!failed.length) throw new RequestError('that run has no failed tests to re-run');
+    testIds = [...new Set([...testIds, ...failed])];
+  }
+  if (testIds.length && (files.length || tags.length || grep)) {
+    throw new RequestError('choose either specific tests or files / tags / grep, not both');
+  }
+
+  const byId = new Map<string, TestDescriptor>(discovery.tests.map((t) => [t.testId, t]));
+  const selected: TestDescriptor[] = [];
+  for (const id of testIds) {
+    const t = byId.get(id);
+    if (!t) throw new RequestError(`unknown test id: ${id} (the test may have been renamed; refresh discovery)`);
+    selected.push(t);
+  }
+
+  const workers = int(raw.workers, 'workers', 1, 64);
+  const retries = int(raw.retries, 'retries', 0, 10);
+  const graceSeconds = int(raw.stopGraceSeconds, 'stopGraceSeconds', 1, 120) ?? 10;
+  if (raw.headed !== undefined && typeof raw.headed !== 'boolean') throw new RequestError('headed must be true or false');
+
+  let environment: string | undefined;
+  if (raw.environment !== undefined && raw.environment !== '') {
+    if (typeof raw.environment !== 'string' || !ENVIRONMENT_NAME.test(raw.environment)) {
+      throw new RequestError('environment may use letters, digits, dot, dash and underscore (max 40)');
+    }
+    environment = raw.environment;
+  }
+
+  const args: string[] = [];
+  // Specific tests run in the projects they belong to.
+  const runProjects = selected.length && !projects.length ? [...new Set(selected.map((t) => t.project))] : projects;
+  for (const p of runProjects) args.push('--project', p);
+
+  const tagPattern = tags.length ? `(${tags.map(escapeRegex).join('|')})(?![\\w-])` : undefined;
+  const pattern = tagPattern && grep ? `^(?=.*${tagPattern})(?=.*(?:${grep}))` : (tagPattern ?? grep);
+  if (pattern) args.push('--grep', pattern);
+  if (workers !== undefined) args.push('--workers', String(workers));
+  if (retries !== undefined) args.push('--retries', String(retries));
+  if (raw.headed === true) args.push('--headed');
+
+  // Positional filters last: specific tests by file:line, or whole files.
+  if (selected.length) args.push(...[...new Set(selected.map((t) => `${t.file}:${t.line}`))]);
+  else args.push(...files);
+
+  // Extra variables. Errors name the variable, never echo its value.
+  const extra: Record<string, string> = {};
+  if (raw.env !== undefined) {
+    if (!raw.env || typeof raw.env !== 'object' || Array.isArray(raw.env)) throw new RequestError('env must be an object of names and values');
+    const entries = Object.entries(raw.env as Record<string, unknown>);
+    if (entries.length > MAX_ENV_VARS) throw new RequestError(`at most ${MAX_ENV_VARS} environment variables`);
+    for (const [key, value] of entries) {
+      if (!ENV_KEY.test(key)) throw new RequestError('variable names use letters, digits and underscore, and do not start with a digit');
+      const why = reservedEnvKey(key);
+      if (why) throw new RequestError(`${key} cannot be set here: ${why}`);
+      if (typeof value !== 'string' || value.length > MAX_ENV_VALUE || /[\0\r\n]/.test(value)) {
+        throw new RequestError(`${key}: the value must be one line of at most ${MAX_ENV_VALUE} characters`);
+      }
+      extra[key] = value;
+    }
+  }
+
+  const env: Record<string, string> = { ...extra };
+  if (environment) {
+    env.TEST_ENV = environment;
+    env.ENVIRONMENT = environment;
+  }
+
+  const request: RunRequest = {
+    ...(projects.length && { projects }),
+    ...(files.length && { files }),
+    ...(tags.length && { tags }),
+    ...(grep && { grep }),
+    ...(testIds.length && { testIds }),
+    ...(typeof raw.failedFrom === 'string' && { failedFrom: raw.failedFrom }),
+    ...(workers !== undefined && { workers }),
+    ...(retries !== undefined && { retries }),
+    ...(raw.headed === true && { headed: true }),
+    ...(environment && { environment }),
+    ...(Object.keys(extra).length && { envKeys: Object.keys(extra) }),
+    stopGraceSeconds: graceSeconds,
+  };
+  return { args, env, graceSeconds, request };
+}

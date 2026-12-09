@@ -1,4 +1,6 @@
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
@@ -118,8 +120,33 @@ const TIMELINE_SERIES = [
   { key: 'flaky', label: 'Flaky', color: 'var(--st-flaky)' },
 ] as const;
 
+/** Number of evenly spaced samples the timeline is drawn from. */
+const TIMELINE_SAMPLES = 24;
+
+/**
+ * Resamples the cumulative timeline at even intervals (value = the count
+ * reached by that moment), so finishes close together merge into one smooth
+ * rise instead of a staircase of micro-steps. The last real point is kept so
+ * the line ends on the exact final counts.
+ */
+export function resampleTimeline(points: TimelinePoint[], samples = TIMELINE_SAMPLES): TimelinePoint[] {
+  if (points.length < 2) return points;
+  const end = points.at(-1)!.t;
+  if (end <= 0) return points;
+  const step = end / samples;
+  const out: TimelinePoint[] = [];
+  let i = 0;
+  for (let n = 0; n <= samples; n++) {
+    const t = n === samples ? end : n * step;
+    while (i + 1 < points.length && points[i + 1].t <= t) i++;
+    out.push({ ...points[i], t });
+  }
+  out[out.length - 1] = { ...points.at(-1)! };
+  return out;
+}
+
 export function TimelineChart({ points, total }: { points: TimelinePoint[]; total: number }) {
-  const data = points.map((p) => ({ ...p, progress: total ? p.done / total : 0 }));
+  const data = resampleTimeline(points).map((p) => ({ ...p, progress: total ? p.done / total : 0 }));
   const tip = ({ active, payload, label }: TipProps) => {
     if (!active || !payload?.length) return null;
     const p = payload[0].payload as TimelinePoint & { progress: number };
@@ -137,7 +164,7 @@ export function TimelineChart({ points, total }: { points: TimelinePoint[]; tota
     <div>
       <div className="h-56">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: -12 }}>
+          <AreaChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: -12 }}>
             <CartesianGrid vertical={false} />
             <XAxis
               dataKey="t"
@@ -150,18 +177,22 @@ export function TimelineChart({ points, total }: { points: TimelinePoint[]; tota
             <YAxis allowDecimals={false} tickLine={false} axisLine={false} width={40} />
             <Tooltip content={tip} isAnimationActive={false} />
             {TIMELINE_SERIES.map((s) => (
-              <Line
+              <Area
                 key={s.key}
-                type="stepAfter"
+                type="monotone"
                 dataKey={s.key}
                 stroke={s.color}
                 strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                fill={s.color}
+                fillOpacity={0.1}
                 dot={false}
-                activeDot={{ r: 4, strokeWidth: 2, stroke: 'var(--surface)' }}
+                activeDot={{ r: 4, strokeWidth: 2, stroke: 'var(--surface)', fill: s.color }}
                 isAnimationActive={false}
               />
             ))}
-          </LineChart>
+          </AreaChart>
         </ResponsiveContainer>
       </div>
       <div className="mt-2 px-1">

@@ -48,6 +48,7 @@ export interface AttachmentRef {
 
 /** Only allowlisted, non-secret settings. */
 export interface SafeUse {
+  /** browserName, or the device preset's defaultBrowserType when browserName is not set. */
   browserName?: string;
   channel?: string;
   headless?: boolean;
@@ -221,6 +222,12 @@ export interface RunEndEvent extends EventBase {
   status: RunStatus;
   startTime: number;
   duration: number;
+  /**
+   * Written by the server, not the reporter: the runner ended without
+   * reporting (killed after the stop grace period, or crashed).
+   */
+  synthetic?: boolean;
+  reason?: 'killed' | 'crashed';
 }
 
 export type MonitorEvent =

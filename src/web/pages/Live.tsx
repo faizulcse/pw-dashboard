@@ -1,4 +1,4 @@
-import { Download, Search } from 'lucide-react';
+import { Download, Play, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { LiveStatus, TestState } from '../../shared/run-state';
 import { STATUS_ORDER } from '../../shared/run-state';
@@ -6,6 +6,7 @@ import { Button, Card, Empty, Input, Select, StatusBadge, Th } from '../componen
 import { cn, formatDuration, formatTime } from '../lib/format';
 import { STATUS } from '../lib/status';
 import { download, toCsv, toJson } from '../lib/export';
+import { useControl } from '../lib/control';
 import type { PageProps } from './types';
 
 type SortKey = 'order' | 'title' | 'duration' | 'status' | 'start';
@@ -22,6 +23,16 @@ export function Live({ state, now, openTest, param }: PageProps) {
   const [project, setProject] = useState('all');
   const [file, setFile] = useState('all');
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'order', dir: 'asc' });
+  const control = useControl();
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const known = control.discovery ? new Set(control.discovery.tests.map((t) => t.testId)) : null;
+  const pick = (id: string) =>
+    setPicked((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   const tests = useMemo(() => state.order.map((id) => state.tests[id]), [state.order, state.tests]);
   const files = useMemo(() => [...new Set(tests.map((t) => t.file))].sort(), [tests]);
@@ -113,6 +124,22 @@ export function Live({ state, now, openTest, param }: PageProps) {
         <span className="ml-auto text-xs text-ink-2 tabular">
           {rows.length} of {tests.length} tests
         </span>
+        {picked.size > 0 && (
+          <>
+            <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>
+              Clear ({picked.size})
+            </Button>
+            <Button
+              size="sm"
+              variant="default"
+              disabled={control.busy || control.connection !== 'open'}
+              title={control.busy ? 'A run is in progress' : 'Run the selected tests in their projects'}
+              onClick={() => void control.start({ testIds: [...picked] }).then((ok) => ok && setPicked(new Set()))}
+            >
+              <Play size={13} /> Run selected ({picked.size})
+            </Button>
+          </>
+        )}
         <Button size="sm" onClick={() => download(`${state.runId}.csv`, toCsv(rows), 'text/csv')}>
           <Download size={13} /> CSV
         </Button>
@@ -126,6 +153,17 @@ export function Live({ state, now, openTest, param }: PageProps) {
           <table className="w-full min-w-[960px] text-sm">
             <thead className="border-b border-line bg-surface-2/60">
               <tr>
+                <Th className="w-8">
+                  <input
+                    type="checkbox"
+                    aria-label="Select all shown tests"
+                    className="size-4 accent-[var(--accent)]"
+                    checked={rows.length > 0 && rows.every((t) => picked.has(t.testId))}
+                    onChange={(e) =>
+                      setPicked(e.target.checked ? new Set(rows.filter((t) => !known || known.has(t.testId)).map((t) => t.testId)) : new Set())
+                    }
+                  />
+                </Th>
                 <Th onClick={() => toggle('title')} sorted={sorted('title')}>
                   Test
                 </Th>
@@ -156,6 +194,17 @@ export function Live({ state, now, openTest, param }: PageProps) {
                     className={cn('cursor-pointer hover:bg-surface-2', running && 'bg-[color:var(--st-running)]/[0.07]')}
                     style={running ? { boxShadow: 'inset 3px 0 0 var(--st-running)' } : undefined}
                   >
+                    <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${t.title}`}
+                        className="size-4 accent-[var(--accent)]"
+                        disabled={!!known && !known.has(t.testId)}
+                        title={known && !known.has(t.testId) ? 'This test no longer exists in the project' : undefined}
+                        checked={picked.has(t.testId)}
+                        onChange={() => pick(t.testId)}
+                      />
+                    </td>
                     <td className="max-w-[340px] px-3 py-2">
                       <div className="truncate font-medium text-ink">{t.title}</div>
                       <div className="truncate text-xs text-ink-2">
@@ -171,7 +220,7 @@ export function Live({ state, now, openTest, param }: PageProps) {
                         )}
                       </div>
                     </td>
-                    <td className="px-3 py-2 text-ink-2">{t.project}</td>
+                    <td className="px-3 py-2 whitespace-nowrap text-ink-2">{t.project}</td>
                     <td className="px-3 py-2">
                       <StatusBadge status={t.status} />
                     </td>

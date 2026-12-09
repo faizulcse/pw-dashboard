@@ -4,13 +4,31 @@
 
 ### Added
 
+- Server (`dist/server.cjs`, Express) on 127.0.0.1:4400 and a launcher
+  (`scripts/pw-monitor.mjs start|stop|status`). Discovers projects, files,
+  tags and tests with `playwright test --list`; stores each run in its own
+  folder (events, runner output, artifacts, HTML report).
+- Start all, Run failed, Run… (projects, tags, files, title filter, workers,
+  retries, headed, environment variables) and Run selected, validated against
+  discovery and run without a shell; one run at a time.
+- Environment variables in Run…, as key / value rows: ENVIRONMENT shows the
+  current value (from the server's environment, the project's `.env` or the
+  config metadata), hidden until revealed and editable for the run; "Add
+  variable" creates new ones for that run only. Names that change how Node
+  or the runner work (`NODE_OPTIONS`, `PATH`, `LD_*`, `DYLD_*`,
+  `PW_MONITOR_*`) are refused; values are never stored (the run keeps the
+  names).
+- Live updates over server-sent events, resuming after a reconnect.
+- Stop: SIGINT to the run's process group, SIGKILL after the grace period.
+  Runs survive a server restart and are re-attached; killed or crashed runs
+  get a synthetic `run.end` (`synthetic`, `reason`) and keep their results.
+- Temporary `.pw-monitor.config.ts` that keeps the project's reporters and
+  adds ours, excluded from git and removed after the run.
 - Dashboard UI (`src/web/`, built to `dist/web/`): Overview, Live Execution,
   Test Explorer, Failure Analysis, Execution History, Configuration and
   Settings, light and dark, with a test detail panel (attempts, error,
   snippet, stack, screenshot, video, trace, steps, output). Replays recorded
   events files with their real timing at 1×–20×.
-- Live follow mode: new runs appear on their own and a run still being
-  recorded is re-read every second; a run idle for 60 s counts as killed.
 - `SLOW_MO=<ms>` in the sample suite runs browsers in slow motion, with
   timeouts stretched so failures stay the same.
 - Shared run-state reducer (`src/shared/run-state.ts`) that folds events into
@@ -20,8 +38,6 @@
   browser crash, test data, and "Other" for anything unrecognized.
 - Analytics (`src/shared/analytics.ts`): top failure reasons, results by
   project and tag, slowest tests, run comparison by test id.
-- Dev API (`tools/dev-api.ts`) serving recorded runs and their artifacts,
-  only from the output folders the run reported.
 - Event schema v1 (`src/shared/events.ts`): run, test, step, output, error
   and run-end events with a contiguous sequence number.
 - Playwright reporter (`dist/reporter.cjs`) that writes one NDJSON events

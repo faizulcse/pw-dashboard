@@ -40,20 +40,20 @@ function ChangeList({ title, items, empty, note }: { title: string; items: TestC
 export function History({
   entries,
   loading,
-  currentFile,
+  currentRunId,
   onOpen,
 }: {
   entries: HistoryEntry[];
   loading: boolean;
-  currentFile?: string;
-  onOpen: (file: string) => void;
+  currentRunId?: string;
+  onOpen: (runId: string) => void;
 }) {
   const [baseline, setBaseline] = useState<string>('');
   const [current, setCurrent] = useState<string>('');
   useEffect(() => {
     if (entries.length >= 2 && (!baseline || !current)) {
-      setCurrent(entries[0].file);
-      setBaseline(entries[1].file);
+      setCurrent(entries[0].runId);
+      setBaseline(entries[1].runId);
     }
   }, [entries, baseline, current]);
 
@@ -68,8 +68,8 @@ export function History({
     [entries],
   );
 
-  const a = entries.find((e) => e.file === baseline);
-  const b = entries.find((e) => e.file === current);
+  const a = entries.find((e) => e.runId === baseline);
+  const b = entries.find((e) => e.runId === current);
   const diff = a && b && a !== b ? compareRuns(a.state, b.state) : null;
 
   if (loading && !entries.length) return <Empty>Loading runs…</Empty>;
@@ -98,7 +98,7 @@ export function History({
               {entries.map((e) => {
                 const c = e.summary.counts;
                 return (
-                  <tr key={e.file} className={cn(e.file === currentFile && 'bg-surface-2')}>
+                  <tr key={e.runId} className={cn(e.runId === currentRunId && 'bg-surface-2')}>
                     <td className="px-3 py-2">
                       <div className="font-mono text-xs text-ink">{e.state.runId}</div>
                       <div className="text-xs text-ink-2">{formatDateTime(e.state.startTime)}</div>
@@ -119,7 +119,7 @@ export function History({
                     <td className="px-3 py-2 text-right tabular">{formatPercent(e.summary.passRate)}</td>
                     <td className="px-3 py-2 text-right tabular">{formatDuration(e.summary.duration)}</td>
                     <td className="px-3 py-2 text-right whitespace-nowrap">
-                      <Button size="sm" variant="ghost" onClick={() => onOpen(e.file)}>
+                      <Button size="sm" variant="ghost" onClick={() => onOpen(e.runId)}>
                         Open
                       </Button>
                       <Button
@@ -183,14 +183,14 @@ export function History({
                   label="Baseline run"
                   value={baseline}
                   onChange={setBaseline}
-                  options={entries.map((e) => ({ value: e.file, label: shortId(e.state.runId) }))}
+                  options={entries.map((e) => ({ value: e.runId, label: shortId(e.state.runId) }))}
                 />
                 <ArrowRight size={14} className="text-ink-3" />
                 <Select
                   label="Compared run"
                   value={current}
                   onChange={setCurrent}
-                  options={entries.map((e) => ({ value: e.file, label: shortId(e.state.runId) }))}
+                  options={entries.map((e) => ({ value: e.runId, label: shortId(e.state.runId) }))}
                 />
               </div>
             }

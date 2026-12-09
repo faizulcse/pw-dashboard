@@ -10,7 +10,7 @@ function attemptLabel(a: AttemptState): string {
   return a.retry === 0 ? 'Attempt 1' : `Retry ${a.retry}`;
 }
 
-function Artifact({ file, a }: { file: string; a: AttachmentRef }) {
+function Artifact({ runId, a }: { runId: string; a: AttachmentRef }) {
   const [broken, setBroken] = useState(false);
   if (!a.path) {
     if (a.body) {
@@ -23,7 +23,7 @@ function Artifact({ file, a }: { file: string; a: AttachmentRef }) {
     }
     return null;
   }
-  const url = artifactUrl(file, a.path);
+  const url = artifactUrl(runId, a.path);
   const missing = (
     <p className="rounded-md border border-dashed border-line p-3 text-xs text-ink-2">
       {a.name}: not on disk anymore. A later run of the project replaced its output folder.
@@ -109,13 +109,13 @@ function StepTree({ steps, now }: { steps: StepState[]; now: number }) {
 
 export function TestDetail({
   run,
-  file,
+  runId,
   test,
   now,
   onClose,
 }: {
   run: RunState;
-  file: string;
+  runId: string;
   test: TestState;
   now: number;
   onClose: () => void;
@@ -220,7 +220,7 @@ export function TestDetail({
                 {attempt.attachments
                   .filter((a) => a.name !== 'error-context')
                   .map((a, i) => (
-                    <Artifact key={`${a.name}-${i}`} file={file} a={a} />
+                    <Artifact key={`${a.name}-${i}`} runId={runId} a={a} />
                   ))}
               </section>
             )}

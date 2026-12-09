@@ -92,7 +92,7 @@ function regexList(value) {
 function safeUse(use) {
   const viewport = use.viewport;
   return {
-    browserName: str(use.browserName),
+    browserName: str(use.browserName) ?? str(use.defaultBrowserType),
     channel: str(use.channel),
     headless: bool(use.headless),
     viewport: viewport === null ? null : viewport && typeof viewport.width === "number" && typeof viewport.height === "number" ? { width: viewport.width, height: viewport.height } : void 0,

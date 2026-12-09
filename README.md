@@ -1,6 +1,6 @@
 # pw-monitor
 
-**Status: in development (Phase 2 of 8).** See
+**Status: in development (Phases 1–5 of 8 done).** See
 [`docs/plans/pw-monitor.md`](../../docs/plans/pw-monitor.md).
 
 A local dashboard for an existing Playwright project: start, watch live and
@@ -8,39 +8,63 @@ stop test runs, see the configuration in use, the top failure reasons, failed
 tests with their artifacts, and the history of runs. It adds its reporter
 without editing the project's config and runs on `127.0.0.1:4400`.
 
+## Start it
+
+```bash
+node plugins/pw-monitor/scripts/pw-monitor.mjs start --project /path/to/your/playwright/project
+# dashboard: http://127.0.0.1:4400
+node plugins/pw-monitor/scripts/pw-monitor.mjs status
+node plugins/pw-monitor/scripts/pw-monitor.mjs stop
+```
+
+`--project` is the folder holding `playwright.config.*` (default: the
+current folder); `--config <file>` picks another config in it, `--port`
+another port. The project needs its own `@playwright/test` installed; the
+dashboard uses that version. Runs are stored in
+`~/.pw-monitor/projects/<project>-<hash>/runs/<run id>/` (events, runner
+output, screenshots / videos / traces, HTML report), or under
+`PW_MONITOR_DATA_DIR`.
+
 ## What works now
 
-**The dashboard, replaying recorded runs.** Every screen is built: Overview
-(KPIs, progress, timeline, status distribution, top failure reasons,
-workers, results by project, slowest tests), Live Execution (filter, search,
-sort, CSV / JSON export), Test Explorer, Failure Analysis (top 10 reasons,
-grouped messages, affected tests), Execution History (trends and run
-comparison), Configuration and Settings, in light and dark. Click a test for
-its attempts, error, source snippet, screenshot, video, trace, steps and
-output.
+- **Run:** Start all; Run failed (the failed tests of the run you are
+  viewing); Run… (projects, tags, files, title filter, workers, retries,
+  headed, environment variables); Run selected (tick tests in Live Execution). One run
+  at a time.
+- **Environment variables:** Run… lists them as key / value rows. The
+  `ENVIRONMENT` row shows the current value, hidden until you reveal it, and
+  can be changed for the run (it also sets `TEST_ENV`). **Add variable**
+  creates new ones for that run only. Values are not saved; the run's record
+  keeps the names. Variables that change how Node or the runner work are
+  refused.
+- **Watch live:** every screen updates as events arrive over one
+  server-sent-events stream; after a dropped connection it resumes where it
+  left off.
+- **Stop:** like Ctrl+C. Playwright stops scheduling, ends running tests as
+  interrupted and runs teardown; if it is still running after the grace
+  period (Settings, default 10 s) its process group is killed. Results so far
+  are kept. Only the run's own processes are signalled.
+- **Server restarts:** stopping the server leaves a run going; the next start
+  re-attaches to it. A run that ended while no server watched, or crashed,
+  is settled with its results so far.
+- **Every screen:** Overview (KPIs, progress, timeline, status distribution,
+  top failure reasons, workers, results by project, slowest tests), Live
+  Execution, Test Explorer, Failure Analysis, Execution History (trends,
+  compare two runs), Configuration and Settings, in light and dark. Click a
+  test for its attempts, error, source snippet, screenshot, video, trace,
+  steps and output. Stored runs can be replayed with their real timing.
 
-Until the server exists (Phase 3) it runs from the Vite dev server and
-replays the events files in `.pw-monitor/runs/` with their real timing:
+**How the reporter is added.** For each run the server writes
+`.pw-monitor.config.ts` next to your config. It imports your config, keeps
+your reporters, sends the HTML report and `outputDir` to the run's folder and
+appends the pw-monitor reporter. It is listed in `.git/info/exclude` and
+removed when the run ends.
 
-```bash
-cd plugins/pw-monitor
-npm install
-npm run sample -- --reporter=dot,$PWD/dist/reporter.cjs   # record a run
-npm run dev                                               # http://127.0.0.1:4400
-```
-
-A run that is still being recorded is followed live: new runs appear in the
-run picker within 2 s and the dashboard switches to them, then re-reads the
-events every second until `run.end`. To watch one in slow motion:
-
-```bash
-SLOW_MO=400 npx playwright test -c sample-suite --headed --reporter=line,$PWD/dist/reporter.cjs
-```
-
-Start / Stop are shown but disabled: they drive Playwright from Phase 4 / 5.
-Screenshots and videos are shown only while they are still on disk; the next
-run of the same project replaces its output folder (per-run folders come
-with the runner in Phase 4).
+**Security.** The server listens on 127.0.0.1 only and rejects other Host
+headers and cross-origin requests. Run options are checked against the
+discovered projects, files, tags and tests and passed to Playwright as
+arguments without a shell. Configuration is reported through an allowlist;
+secrets in the config never reach the dashboard.
 
 ### The reporter
 
@@ -66,11 +90,15 @@ To build it:
 cd plugins/pw-monitor
 npm install
 npm run typecheck
-npm run build                 # src/reporter -> dist/reporter.cjs
-npm run sample -- --reporter=dot,$PWD/dist/reporter.cjs
-# check the newest recorded run
-npm run check:events -- "$(ls -t .pw-monitor/runs/*.ndjson | head -1)" --forbid FAKE-PASSWORD
+npm run build                 # dist/reporter.cjs, dist/server.cjs, dist/web/
+npm run serve                 # server on 4400 for sample-suite
+npm run dev                   # UI with hot reload on 4410, /api forwarded to 4400
+# check an events file
+npm run check:events -- ~/.pw-monitor/projects/<project>/runs/<run id>/events.ndjson --forbid FAKE-PASSWORD
 ```
+
+To slow the sample suite down, start the server with `SLOW_MO=400` in its
+environment and choose "headed" in Run….
 
 `sample-suite/` builds every page with `page.setContent`, so it needs no app
 or network. Its config holds fake credentials on purpose; they must never

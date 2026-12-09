@@ -39,4 +39,6 @@ export const RUN_PHASE: Record<RunPhase, StatusMeta> = {
   timedout: { label: 'Timed out', color: 'var(--st-timedOut)', icon: Clock },
   interrupted: { label: 'Stopped', color: 'var(--st-interrupted)', icon: OctagonPause },
   incomplete: { label: 'Incomplete', color: 'var(--st-skipped)', icon: CircleDashed },
+  killed: { label: 'Stopped (killed)', color: 'var(--st-interrupted)', icon: OctagonPause },
+  crashed: { label: 'Crashed', color: 'var(--st-failed)', icon: TriangleAlert },
 };

@@ -61,7 +61,7 @@ function regexList(value: RegExp | RegExp[] | null | undefined): string[] {
 function safeUse(use: Record<string, unknown>): SafeUse {
   const viewport = use.viewport as { width?: unknown; height?: unknown } | null | undefined;
   return {
-    browserName: str(use.browserName),
+    browserName: str(use.browserName) ?? str(use.defaultBrowserType),
     channel: str(use.channel),
     headless: bool(use.headless),
     viewport:

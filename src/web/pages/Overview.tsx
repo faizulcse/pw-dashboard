@@ -1,7 +1,7 @@
-import { Play, RotateCcw, Square } from 'lucide-react';
 import { durationStats, failureGroups, resultsByProject, slowestTests } from '../../shared/analytics';
 import { elapsed, environmentOf, passRate } from '../../shared/run-state';
 import { HBar, Legend, StackedCounts, StatusDistribution, StatusStackBar, TimelineChart, statusSegments } from '../components/charts';
+import { DiscoveryBadge, ExecutionButtons, ReportLink, StopProgress } from '../components/RunControls';
 import { Button, Card, CardHeader, Empty, KeyValues, StatusBadge } from '../components/ui';
 import { formatDuration, formatPercent, formatTime } from '../lib/format';
 import { STATUS } from '../lib/status';
@@ -20,7 +20,7 @@ function Kpi({ label, value, hint, color }: { label: string; value: string | num
   );
 }
 
-export function Overview({ state, now, openTest, go }: PageProps) {
+export function Overview({ state, runId, now, openTest, go }: PageProps) {
   const c = state.counts;
   const rate = passRate(c);
   const progress = c.total ? c.done / c.total : 0;
@@ -83,19 +83,11 @@ export function Overview({ state, now, openTest, go }: PageProps) {
         </Card>
 
         <Card>
-          <CardHeader title="Execution controls" subtitle="Start and Stop drive Playwright from Phase 4 and 5" />
+          <CardHeader title="Execution controls" subtitle={<DiscoveryBadge />} />
           <div className="space-y-3 px-4 pb-4">
-            <div className="flex flex-wrap gap-2">
-              <Button disabled title="Available when the server runs Playwright (Phase 4)">
-                <Play size={14} /> Start all
-              </Button>
-              <Button disabled title="Available when the server runs Playwright (Phase 4)">
-                <RotateCcw size={14} /> Run failed
-              </Button>
-              <Button variant="danger" disabled title="Available in Phase 5">
-                <Square size={14} /> Stop
-              </Button>
-            </div>
+            <ExecutionButtons state={state} runId={runId} />
+            <StopProgress />
+            <ReportLink runId={runId} />
             <KeyValues
               items={[
                 ['Environment', env ?? 'not set'],
