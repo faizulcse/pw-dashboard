@@ -33,7 +33,7 @@ interface Loaded {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mt-6">
-      <h2 className="mb-2 border-b border-line pb-1 text-sm font-semibold tracking-wide text-ink uppercase">{title}</h2>
+      <h2 className="keep-with-next mb-2 border-b border-line pb-1 text-sm font-semibold tracking-wide text-ink uppercase">{title}</h2>
       {children}
     </section>
   );

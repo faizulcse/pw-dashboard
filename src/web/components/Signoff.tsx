@@ -225,7 +225,9 @@ export function SignoffSettings() {
           <Button type="button" variant="ghost" onClick={() => setProfile({ ...DEFAULT_PROFILE, tester: profile.tester, testerRole: profile.testerRole })}>
             Reset criteria and fields
           </Button>
-          {message && (
+          {/* An error stays visible; "Saved." only until the next edit. */}
+          {dirty && message?.ok !== false && <span className="text-xs text-ink-2">Unsaved changes: Save to use them in sign-offs.</span>}
+          {message && (!message.ok || !dirty) && (
             <span role="status" className="text-xs" style={{ color: message.ok ? undefined : 'var(--st-failed)' }}>
               {message.text}
             </span>
@@ -237,6 +239,12 @@ export function SignoffSettings() {
 }
 
 /* ---------- the sign-off of one run ---------- */
+
+/** Same report details (criteria aside). */
+function sameDetails(a: SignoffProfile, b: SignoffProfile): boolean {
+  const strip = ({ criteria: _c, ...rest }: SignoffProfile) => JSON.stringify(rest);
+  return strip(a) === strip(b);
+}
 
 const DECISION_ICON: Record<Decision, typeof CircleCheck> = { go: CircleCheck, 'go-with-conditions': CircleAlert, 'no-go': CircleX };
 const DECISION_COLOR: Record<Decision, string> = {
@@ -275,8 +283,9 @@ export function SignoffDialog({ open, onClose, runId }: { open: boolean; onClose
         setState(final);
         setDefaults(p);
         setExisting(record);
-        // A run signed before opens with that sign-off; otherwise with the defaults.
-        setProfile(record ? { ...record.profile, criteria: p.criteria } : p);
+        // Details always start from the current Settings, so changes there reach
+        // the report. A run signed before keeps its decision, conditions and notes.
+        setProfile(p);
         setConditions(record?.conditions ?? '');
         setNotes(record?.notes ?? '');
         setKeepDefaults(!p.tester);
@@ -358,10 +367,31 @@ export function SignoffDialog({ open, onClose, runId }: { open: boolean; onClose
       ) : (
         <div className="space-y-5 text-ink">
           {existing && (
-            <p className="rounded-md bg-surface-2 px-3 py-2 text-xs text-ink-2">
-              Signed off <strong className="text-ink">{DECISION_LABEL[existing.decision]}</strong> by {existing.profile.tester} on{' '}
-              {formatDateTime(existing.signedAt)}.
-            </p>
+            <div className="space-y-1 rounded-md bg-surface-2 px-3 py-2 text-xs text-ink-2">
+              <p>
+                Signed off <strong className="text-ink">{DECISION_LABEL[existing.decision]}</strong> by {existing.profile.tester} on{' '}
+                {formatDateTime(existing.signedAt)}. The details below are from Settings now.
+              </p>
+              {defaults && !sameDetails(existing.profile, defaults) && (
+                <p className="flex flex-wrap items-center gap-2">
+                  {sameDetails(profile, existing.profile) ? 'Using the details of that sign-off.' : 'That sign-off used different details.'}
+                  {!sameDetails(profile, existing.profile) && (
+                    <button
+                      type="button"
+                      className="font-medium text-accent-ink hover:underline"
+                      onClick={() => setProfile({ ...existing.profile, criteria: defaults.criteria })}
+                    >
+                      Use those instead
+                    </button>
+                  )}
+                  {!sameDetails(profile, defaults) && (
+                    <button type="button" className="font-medium text-accent-ink hover:underline" onClick={() => setProfile(defaults)}>
+                      Back to Settings
+                    </button>
+                  )}
+                </p>
+              )}
+            </div>
           )}
 
           <section>

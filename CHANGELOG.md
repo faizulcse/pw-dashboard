@@ -73,6 +73,12 @@
 
 ### Fixed
 
+- Sign-off of a run that was signed off before showed the details saved
+  with that sign-off, so values changed in Settings did not reach the PDF.
+  The dialog now starts from the current Settings (keeping the earlier
+  decision, conditions and notes) and offers the earlier details instead.
+  Settings says when changes are not saved yet, and section headings no
+  longer end a PDF page on their own.
 - Run failed / Run selected in a single project: test locations came after
   `--project`, which takes several values, so Playwright read them as project
   names. Locations now come first and options use `--name=value`.
