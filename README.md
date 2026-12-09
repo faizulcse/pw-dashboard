@@ -42,6 +42,13 @@ output, screenshots / videos / traces, HTML report), or under
   creates new ones for that run only. Values are not saved; the run's record
   keeps the names. Variables that change how Node or the runner work are
   refused.
+- **Go-live sign-off:** **Sign-off** (top right) on a finished run shows
+  whether it meets the go-live criteria and lets the QA tester decide GO,
+  GO WITH CONDITIONS or NO-GO, then **Download PDF** or **Print**. Set the
+  tester, approver, product, release and other details, extra fields, the
+  criteria and the report sections per project in Settings → Sign-off
+  report. The PDF is made with the project's own Playwright Chromium; when
+  that is not installed, use Print → Save as PDF.
 - **Watch live:** every screen updates as events arrive over one
   server-sent-events stream; after a dropped connection it resumes where it
   left off.
@@ -54,8 +61,8 @@ output, screenshots / videos / traces, HTML report), or under
   is settled with its results so far.
 - **Every screen:** Overview (KPIs, progress, timeline, status distribution,
   top failure reasons, workers, results by project, slowest tests), Live
-  Execution, Test Explorer, Failure Analysis, Execution History (trends,
-  compare two runs), Configuration and Settings, in light and dark. Click a
+  Execution, Test Explorer, Failure Analysis, Execution History (filter
+  by environment, project, tag, status and date; trends; compare two runs), Configuration and Settings, in light and dark. Click a
   test for its attempts, error, source snippet, screenshot, video, trace,
   steps and output. Stored runs can be replayed with their real timing.
 

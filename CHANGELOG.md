@@ -22,6 +22,23 @@
   project or browse folders in the home folder, and choose the config file
   when there are several. Allowed while no run is in progress; each project
   keeps its own runs and discovery.
+- Go-live sign-off: a Sign-off button for any finished run shows whether it
+  meets the project's go-live criteria (minimum pass rate, most failed and
+  flaky tests, run complete) and records the tester's decision: GO, GO WITH
+  CONDITIONS or NO-GO. Overriding a NO-GO needs a justification; conditions
+  are required for a conditional GO. Download PDF renders an A4 report with
+  Chromium from the project's own Playwright (decision, details, results,
+  criteria, notes, results by project, failure reasons, failed and flaky
+  tests, signature lines); Print opens the same report for the browser's
+  "Save as PDF". Report details (QA tester, approver, organization,
+  product, release, build, reference, any extra fields), criteria and
+  sections are set per project in Settings. The sign-off is saved in the
+  run's folder; criteria always come from the project's settings.
+- Filters on Execution History: execution ID, environment, project, tag,
+  status and date (today, last 7 / 30 days, or a from–to range). They
+  apply to the run table, the trend charts and the compare lists, and are
+  kept for the browser session. A run's projects and tags are those of the
+  tests that ran, not every project in the config.
 - Live updates over server-sent events, resuming after a reconnect.
 - Stop: SIGINT to the run's process group, SIGKILL after the grace period.
   Runs survive a server restart and are re-attached; killed or crashed runs

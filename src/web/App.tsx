@@ -1,5 +1,6 @@
 import {
   Activity,
+  FileCheck2,
   FastForward,
   FlaskConical,
   History as HistoryIcon,
@@ -18,6 +19,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Discovery, RunMeta, RunRequest } from '../shared/api';
 import { ProjectPicker } from './components/ProjectPicker';
+import { SignoffDialog } from './components/Signoff';
 import { ExecutionButtons, RunDialog, StopDialog } from './components/RunControls';
 import { TestDetail } from './components/TestDetail';
 import { Empty, PhaseBadge, Segmented, Select } from './components/ui';
@@ -73,6 +75,7 @@ export function App() {
   const [discovery, setDiscovery] = useState<Discovery>();
   const [toast, setToast] = useState<string>();
   const [stopOpen, setStopOpen] = useState(false);
+  const [signoffOpen, setSignoffOpen] = useState(false);
   const [runDialog, setRunDialog] = useState<{ open: boolean; prefill?: RunRequest }>({ open: false });
   const [viewedMeta, setViewedMeta] = useState<RunMeta>();
 
@@ -343,6 +346,17 @@ export function App() {
               </div>
             )}
 
+            {state && selected && (
+              <button
+                onClick={() => setSignoffOpen(true)}
+                disabled={busy && selected === current?.runId}
+                title={busy && selected === current?.runId ? 'Available when the run has finished' : 'Go / no-go sign-off report (PDF) for this run'}
+                className="inline-flex h-9 items-center gap-1.5 rounded-md border border-line px-3 text-sm font-medium text-ink hover:bg-surface-2 disabled:opacity-45"
+              >
+                <FileCheck2 size={15} /> Sign-off
+              </button>
+            )}
+
             <button
               onClick={() => updateSettings({ theme: theme === 'dark' ? 'light' : 'dark' })}
               className="rounded-md border border-line p-2 text-ink-2 hover:text-ink"
@@ -432,6 +446,9 @@ export function App() {
           running={server.live?.counts.running ?? 0}
           onConfirm={() => void stopRun(grace).catch(showError)}
         />
+        {selected && !(busy && selected === current?.runId) && (
+          <SignoffDialog open={signoffOpen} onClose={() => setSignoffOpen(false)} runId={selected} />
+        )}
         <RunDialog open={runDialog.open} prefill={runDialog.prefill} settings={settings} onClose={() => setRunDialog({ open: false })} />
       </div>
     </ControlContext.Provider>

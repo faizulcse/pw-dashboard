@@ -22,13 +22,15 @@ import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import type { ServerStatus, StreamMessage } from '../shared/api';
 import type { MonitorEvent } from '../shared/events';
-import { reduceEvents } from '../shared/run-state';
+import { markIncomplete, reduceEvents } from '../shared/run-state';
+import { SignoffError, evaluate, validateProfile, validateSignoff } from '../shared/signoff';
 import { ProjectError } from './project';
 import { ConflictError } from './runner';
 import { RUN_ID, isInside } from './store';
 import { readEvents } from './tail';
 import { currentEnvironment } from './environment';
 import { RequestError, validateRunRequest } from './validate';
+import { PdfError, readProfile, readRecord, renderPdf, writeProfile, writeRecord } from './signoff';
 import { listFolder, type Workspace } from './workspace';
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -173,6 +175,67 @@ export function createApp(opts: AppOptions): express.Express {
     const file = ws.manager.store.eventsFile(id);
     if (!fs.existsSync(file)) return void res.send('');
     fs.createReadStream(file).pipe(res);
+  });
+
+  /* ---------- go-live sign-off ---------- */
+
+  app.get('/api/signoff/profile', (_req, res) => void res.json(readProfile(ws.project)));
+
+  app.put('/api/signoff/profile', (req, res) => {
+    try {
+      const profile = validateProfile(req.body);
+      writeProfile(ws.project, profile);
+      res.json(profile);
+    } catch (e) {
+      res.status(e instanceof SignoffError ? 400 : 500).json({ error: (e as Error).message });
+    }
+  });
+
+  app.get('/api/runs/:id/signoff', (req, res) => {
+    const id = runParam(req, res);
+    if (!id) return;
+    // null: not signed off yet (not an error).
+    res.json(readRecord(ws.manager.store.dir(id)));
+  });
+
+  app.post('/api/runs/:id/signoff', (req, res) => {
+    const id = runParam(req, res);
+    if (!id) return;
+    if (ws.manager.isActive(id)) return void res.status(409).json({ error: 'the run is still in progress' });
+    const reduced = reduceEvents(readEvents(ws.manager.store.eventsFile(id)));
+    if (!reduced) return void res.status(409).json({ error: 'this run has no results to sign off' });
+    try {
+      // Criteria always come from the project's settings, never from the request.
+      const criteria = readProfile(ws.project).criteria;
+      const { recommendation } = evaluate(markIncomplete(reduced), criteria);
+      const body = req.body as { profile?: object };
+      const record = validateSignoff({ ...body, profile: { ...(body?.profile ?? {}), criteria } }, id, recommendation);
+      writeRecord(ws.manager.store.dir(id), record);
+      res.json(record);
+    } catch (e) {
+      res.status(e instanceof SignoffError ? 400 : 500).json({ error: (e as Error).message });
+    }
+  });
+
+  app.get('/api/runs/:id/signoff/pdf', async (req, res) => {
+    const id = runParam(req, res);
+    if (!id) return;
+    const record = readRecord(ws.manager.store.dir(id));
+    if (!record) return void res.status(404).json({ error: 'sign the run off first' });
+    try {
+      const pdf = await renderPdf(
+        ws.project,
+        `http://127.0.0.1:${opts.port}/?pdf=1#/print/${encodeURIComponent(id)}`,
+        `${record.profile.product || ws.project.name} · ${id}`,
+      );
+      res
+        .type('application/pdf')
+        .set('Cache-Control', 'no-store')
+        .attachment(`signoff-${id.replace(/^run-/, '')}.pdf`)
+        .send(pdf);
+    } catch (e) {
+      res.status(e instanceof PdfError ? 503 : 500).json({ error: (e as Error).message });
+    }
   });
 
   app.get('/api/runs/:id/log', (req, res) => {

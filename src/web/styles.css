@@ -134,3 +134,24 @@ body {
 dialog::backdrop {
   background: rgba(0, 0, 0, 0.45);
 }
+
+/* ---------- printing (sign-off report) ---------- */
+@media print {
+  @page {
+    size: A4;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
+.print-exact {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.avoid-break {
+  break-inside: avoid;
+}

@@ -10,6 +10,7 @@ import type {
   ServerStatus,
 } from '../../shared/api';
 import type { MonitorEvent } from '../../shared/events';
+import type { Decision, SignoffProfile, SignoffRecord } from '../../shared/signoff';
 
 export class ApiError extends Error {
   constructor(
@@ -101,4 +102,57 @@ export async function listFolder(path?: string): Promise<FolderListing> {
 
 export async function openProject(request: OpenProjectRequest): Promise<ServerStatus> {
   return json<ServerStatus>(await post('/api/project', request));
+}
+
+/* ---------- go-live sign-off ---------- */
+
+export async function getStatus(): Promise<ServerStatus> {
+  return json<ServerStatus>(await fetch('/api/status'));
+}
+
+export async function getSignoffProfile(): Promise<SignoffProfile> {
+  return json<SignoffProfile>(await fetch('/api/signoff/profile'));
+}
+
+export async function saveSignoffProfile(profile: SignoffProfile): Promise<SignoffProfile> {
+  return json<SignoffProfile>(
+    await fetch('/api/signoff/profile', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(profile) }),
+  );
+}
+
+/** The run's sign-off, or null when it has none. */
+export async function getSignoff(runId: string): Promise<SignoffRecord | null> {
+  return json<SignoffRecord | null>(await fetch(`/api/runs/${encodeURIComponent(runId)}/signoff`));
+}
+
+export interface SignoffInput {
+  decision: Decision;
+  conditions: string;
+  notes: string;
+  profile: SignoffProfile;
+}
+
+export async function saveSignoff(runId: string, input: SignoffInput): Promise<SignoffRecord> {
+  return json<SignoffRecord>(await post(`/api/runs/${encodeURIComponent(runId)}/signoff`, input));
+}
+
+/** Asks the server for the PDF and saves it as a download. */
+export async function downloadSignoffPdf(runId: string): Promise<void> {
+  const res = await fetch(`/api/runs/${encodeURIComponent(runId)}/signoff/pdf`);
+  if (!res.ok) await json(res);
+  const blob = await res.blob();
+  const name = /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? `signoff-${runId}.pdf`;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** The printable report of a run; `print` opens the browser's print dialog. */
+export function printUrl(runId: string, print = false): string {
+  return `./${print ? '?print=1' : ''}#/print/${encodeURIComponent(runId)}`;
 }

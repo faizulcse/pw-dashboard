@@ -115,21 +115,29 @@ export interface RunSummary {
   duration: number;
   phase: RunState['phase'];
   environment?: string;
+  /** Projects with tests in this run (a run may be limited to some). */
   projects: string[];
   browsers: string[];
+  /** Tags of the tests in this run. */
+  tags: string[];
   counts: Counts;
   passRate: number | null;
 }
 
 export function summarize(state: RunState, environment?: string): RunSummary {
+  const inRun = new Set(state.order.map((id) => state.tests[id].project));
+  const ranProjects = state.config.projects.map((p) => p.name).filter((n) => inRun.has(n));
   return {
     runId: state.runId,
     startTime: state.startTime,
     duration: state.duration ?? state.lastEventTs - state.startTime,
     phase: state.phase,
     environment,
-    projects: state.config.projects.map((p) => p.name),
-    browsers: [...new Set(state.config.projects.map((p) => p.use.browserName ?? 'chromium'))],
+    projects: ranProjects,
+    browsers: [
+      ...new Set(state.config.projects.filter((p) => ranProjects.includes(p.name)).map((p) => p.use.browserName ?? 'chromium')),
+    ],
+    tags: [...new Set(state.order.flatMap((id) => state.tests[id].tags))].sort(),
     counts: state.counts,
     passRate: passRate(state.counts),
   };

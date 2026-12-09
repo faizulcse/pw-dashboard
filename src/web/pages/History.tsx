@@ -1,11 +1,12 @@
-import { ArrowRight, Download } from 'lucide-react';
+import { ArrowRight, Download, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { compareRuns, type TestChange } from '../../shared/analytics';
 import { StatusStackBar, TrendChart } from '../components/charts';
-import { Badge, Button, Card, CardHeader, Empty, PhaseBadge, Select, StatusBadge, Th } from '../components/ui';
+import { Badge, Button, Card, CardHeader, Empty, Input, PhaseBadge, Select, StatusBadge, Th } from '../components/ui';
 import type { HistoryEntry } from '../lib/hooks';
 import { download, toCsv, toJson } from '../lib/export';
 import { cn, formatDateTime, formatDuration, formatPercent } from '../lib/format';
+import { RUN_PHASE } from '../lib/status';
 
 function shortId(runId: string): string {
   return runId.replace(/^run-/, '');
@@ -37,6 +38,142 @@ function ChangeList({ title, items, empty, note }: { title: string; items: TestC
   );
 }
 
+/* ---------- filters ---------- */
+
+type DateRange = 'any' | 'today' | '7d' | '30d' | 'custom';
+
+interface Filters {
+  query: string;
+  environment: string;
+  project: string;
+  tag: string;
+  status: string;
+  date: DateRange;
+  from: string;
+  to: string;
+}
+
+const NO_FILTERS: Filters = { query: '', environment: 'all', project: 'all', tag: 'all', status: 'all', date: 'any', from: '', to: '' };
+const FILTERS_KEY = 'pw-monitor.history-filters';
+const NO_ENV = '(not set)';
+
+function loadFilters(): Filters {
+  try {
+    return { ...NO_FILTERS, ...(JSON.parse(sessionStorage.getItem(FILTERS_KEY) ?? '{}') as Partial<Filters>) };
+  } catch {
+    return NO_FILTERS;
+  }
+}
+
+const DAY = 86_400_000;
+
+/** Start (inclusive) and end (exclusive) of the date filter, in local time. */
+function dateBounds(f: Filters, now: number): [number, number] {
+  const midnight = new Date(now);
+  midnight.setHours(0, 0, 0, 0);
+  const start = midnight.getTime();
+  switch (f.date) {
+    case 'today':
+      return [start, Infinity];
+    case '7d':
+      return [start - 6 * DAY, Infinity];
+    case '30d':
+      return [start - 29 * DAY, Infinity];
+    case 'custom': {
+      const from = f.from ? new Date(`${f.from}T00:00:00`).getTime() : -Infinity;
+      const to = f.to ? new Date(`${f.to}T00:00:00`).getTime() + DAY : Infinity;
+      return [from, to];
+    }
+    default:
+      return [-Infinity, Infinity];
+  }
+}
+
+function matches(e: HistoryEntry, f: Filters, bounds: [number, number]): boolean {
+  const s = e.summary;
+  if (f.query && !e.runId.toLowerCase().includes(f.query.trim().toLowerCase())) return false;
+  if (f.environment !== 'all' && (s.environment ?? NO_ENV) !== f.environment) return false;
+  if (f.project !== 'all' && !s.projects.includes(f.project)) return false;
+  if (f.tag !== 'all' && !s.tags.includes(f.tag)) return false;
+  if (f.status !== 'all' && e.state.phase !== f.status) return false;
+  return s.startTime >= bounds[0] && s.startTime < bounds[1];
+}
+
+const values = (list: (string | undefined)[]) => [...new Set(list.filter((v): v is string => !!v))].sort();
+
+function FilterBar({
+  entries,
+  filters,
+  set,
+  shown,
+}: {
+  entries: HistoryEntry[];
+  filters: Filters;
+  set: (patch: Partial<Filters>) => void;
+  shown: number;
+}) {
+  const envs = values(entries.map((e) => e.summary.environment ?? NO_ENV));
+  const projects = values(entries.flatMap((e) => e.summary.projects));
+  const tags = values(entries.flatMap((e) => e.summary.tags));
+  const statuses = values(entries.map((e) => e.state.phase));
+  const active = JSON.stringify(filters) !== JSON.stringify(NO_FILTERS);
+  const all = (label: string, list: string[], render: (v: string) => string = (v) => v) => [
+    { value: 'all', label },
+    ...list.map((v) => ({ value: v, label: render(v) })),
+  ];
+
+  return (
+    <div className="flex flex-wrap items-center gap-2" role="search" aria-label="Filter executions">
+      <div className="relative">
+        <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
+        <Input
+          aria-label="Search by execution ID"
+          value={filters.query}
+          onChange={(e) => set({ query: e.target.value })}
+          placeholder="Execution ID"
+          className="w-48 pl-8"
+        />
+      </div>
+      <Select label="Environment" value={filters.environment} onChange={(v) => set({ environment: v })} options={all('All environments', envs)} />
+      <Select label="Project" value={filters.project} onChange={(v) => set({ project: v })} options={all('All projects', projects)} />
+      {tags.length > 0 && <Select label="Tag" value={filters.tag} onChange={(v) => set({ tag: v })} options={all('All tags', tags)} />}
+      <Select
+        label="Status"
+        value={filters.status}
+        onChange={(v) => set({ status: v })}
+        options={all('All statuses', statuses, (v) => RUN_PHASE[v as keyof typeof RUN_PHASE]?.label ?? v)}
+      />
+      <Select<DateRange>
+        label="Date"
+        value={filters.date}
+        onChange={(v) => set({ date: v })}
+        options={[
+          { value: 'any', label: 'Any date' },
+          { value: 'today', label: 'Today' },
+          { value: '7d', label: 'Last 7 days' },
+          { value: '30d', label: 'Last 30 days' },
+          { value: 'custom', label: 'Date range…' },
+        ]}
+      />
+      {filters.date === 'custom' && (
+        <span className="flex items-center gap-1.5 text-xs text-ink-2">
+          <Input type="date" aria-label="From date" value={filters.from} max={filters.to || undefined} onChange={(e) => set({ from: e.target.value })} />
+          to
+          <Input type="date" aria-label="To date" value={filters.to} min={filters.from || undefined} onChange={(e) => set({ to: e.target.value })} />
+        </span>
+      )}
+      <span className="ml-auto text-xs text-ink-2 tabular" aria-live="polite">
+        {shown} of {entries.length} runs
+      </span>
+      {active && (
+        <Button size="sm" variant="ghost" onClick={() => set(NO_FILTERS)}>
+          <X size={13} /> Clear filters
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function History({
   entries,
   loading,
@@ -48,28 +185,42 @@ export function History({
   currentRunId?: string;
   onOpen: (runId: string) => void;
 }) {
+  const [filters, setFilters] = useState<Filters>(loadFilters);
+  const set = (patch: Partial<Filters>) =>
+    setFilters((f) => {
+      const next = { ...f, ...patch };
+      sessionStorage.setItem(FILTERS_KEY, JSON.stringify(next));
+      return next;
+    });
+  const shown = useMemo(() => {
+    const bounds = dateBounds(filters, Date.now());
+    return entries.filter((e) => matches(e, filters, bounds));
+  }, [entries, filters]);
+
   const [baseline, setBaseline] = useState<string>('');
   const [current, setCurrent] = useState<string>('');
+  // Compare within the filtered runs: newest vs the one before it by default.
   useEffect(() => {
-    if (entries.length >= 2 && (!baseline || !current)) {
-      setCurrent(entries[0].runId);
-      setBaseline(entries[1].runId);
+    const ids = shown.map((e) => e.runId);
+    if (shown.length >= 2 && (!ids.includes(baseline) || !ids.includes(current))) {
+      setCurrent(shown[0].runId);
+      setBaseline(shown[1].runId);
     }
-  }, [entries, baseline, current]);
+  }, [shown, baseline, current]);
 
   const trend = useMemo(
     () =>
-      [...entries].reverse().map((e) => ({
+      [...shown].reverse().map((e) => ({
         name: shortId(e.state.runId).slice(-11),
         passRate: e.summary.passRate ?? 0,
         duration: e.summary.duration,
         failures: e.summary.counts.failed + e.summary.counts.timedOut,
       })),
-    [entries],
+    [shown],
   );
 
-  const a = entries.find((e) => e.runId === baseline);
-  const b = entries.find((e) => e.runId === current);
+  const a = shown.find((e) => e.runId === baseline);
+  const b = shown.find((e) => e.runId === current);
   const diff = a && b && a !== b ? compareRuns(a.state, b.state) : null;
 
   if (loading && !entries.length) return <Empty>Loading runs…</Empty>;
@@ -77,8 +228,9 @@ export function History({
 
   return (
     <div className="space-y-4">
+      <FilterBar entries={entries} filters={filters} set={set} shown={shown.length} />
       <Card className="overflow-hidden">
-        <CardHeader title="Executions" subtitle={`${entries.length} recorded runs, newest first. Open one to replay it.`} />
+        <CardHeader title="Executions" subtitle={`${shown.length} runs, newest first. Open one to replay it.`} />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] text-sm">
             <thead className="border-y border-line bg-surface-2/60">
@@ -95,7 +247,17 @@ export function History({
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {entries.map((e) => {
+              {shown.length === 0 && (
+                <tr>
+                  <td colSpan={9} className="px-3 py-8 text-center text-sm text-ink-2">
+                    No runs match these filters.{' '}
+                    <button className="font-medium text-accent-ink hover:underline" onClick={() => set(NO_FILTERS)}>
+                      Clear filters
+                    </button>
+                  </td>
+                </tr>
+              )}
+              {shown.map((e) => {
                 const c = e.summary.counts;
                 return (
                   <tr key={e.runId} className={cn(e.runId === currentRunId && 'bg-surface-2')}>
@@ -107,7 +269,14 @@ export function History({
                       <PhaseBadge phase={e.state.phase} />
                     </td>
                     <td className="px-3 py-2 text-ink-2">{e.summary.environment ?? '–'}</td>
-                    <td className="px-3 py-2 text-xs text-ink-2">{e.summary.projects.join(', ')}</td>
+                    <td className="px-3 py-2 text-xs text-ink-2">
+                      {e.summary.projects.map((p, i) => (
+                        <span key={p} className="whitespace-nowrap">
+                          {p}
+                          {i < e.summary.projects.length - 1 && ', '}
+                        </span>
+                      ))}
+                    </td>
                     <td className="px-3 py-2">
                       <StatusStackBar counts={c} height={8} />
                       <div className="mt-1 text-[11px] text-ink-2 tabular">
@@ -149,7 +318,7 @@ export function History({
         </div>
       </Card>
 
-      {entries.length > 1 && (
+      {shown.length > 1 && (
         <div className="grid gap-4 lg:grid-cols-3">
           <Card>
             <CardHeader title="Pass rate" subtitle="Per execution, oldest to newest" />
@@ -172,7 +341,7 @@ export function History({
         </div>
       )}
 
-      {entries.length > 1 && (
+      {shown.length > 1 && (
         <Card>
           <CardHeader
             title="Compare executions"
@@ -183,14 +352,14 @@ export function History({
                   label="Baseline run"
                   value={baseline}
                   onChange={setBaseline}
-                  options={entries.map((e) => ({ value: e.runId, label: shortId(e.state.runId) }))}
+                  options={shown.map((e) => ({ value: e.runId, label: shortId(e.state.runId) }))}
                 />
                 <ArrowRight size={14} className="text-ink-3" />
                 <Select
                   label="Compared run"
                   value={current}
                   onChange={setCurrent}
-                  options={entries.map((e) => ({ value: e.runId, label: shortId(e.state.runId) }))}
+                  options={shown.map((e) => ({ value: e.runId, label: shortId(e.state.runId) }))}
                 />
               </div>
             }

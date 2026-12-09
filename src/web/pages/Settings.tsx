@@ -1,9 +1,11 @@
+import { SignoffSettings } from '../components/Signoff';
 import { Card, CardHeader, Input, Segmented } from '../components/ui';
 import type { Settings as SettingsShape, ThemeChoice } from '../lib/hooks';
 
 export function Settings({ settings, update }: { settings: SettingsShape; update: (p: Partial<SettingsShape>) => void }) {
   return (
-    <div className="max-w-2xl space-y-4">
+    <div className="max-w-3xl space-y-4">
+      <SignoffSettings />
       <Card>
         <CardHeader title="Appearance" />
         <div className="flex items-center justify-between px-4 pb-4 text-sm">
