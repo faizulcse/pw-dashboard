@@ -252,6 +252,8 @@ export const ENV = {
   eventsFile: 'PW_MONITOR_EVENTS_FILE',
   runId: 'PW_MONITOR_RUN_ID',
   steps: 'PW_MONITOR_STEPS',
+  /** The project's own config when the run uses the dashboard's wrapper config. */
+  configFile: 'PW_MONITOR_CONFIG_FILE',
 } as const;
 
 /** Which steps the reporter records. */

@@ -7,12 +7,9 @@
  * progress: the run keeps going and the next server start re-attaches to it.
  */
 import path from 'node:path';
-import type { Discovery } from '../shared/api';
 import { createApp } from './app';
-import { discover } from './discovery';
-import { ProjectError, defaultDataRoot, resolveProject } from './project';
-import { RunManager } from './runner';
-import { RunStore } from './store';
+import { ProjectError, defaultDataRoot } from './project';
+import { Workspace } from './workspace';
 
 function parseArgs(argv: string[]): Record<string, string> {
   const out: Record<string, string> = {};
@@ -35,43 +32,19 @@ function main(): void {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`bad --port: ${args.port}`);
 
   const dataRoot = path.resolve(args['data-dir'] ?? defaultDataRoot());
-  const project = resolveProject(args.project ?? process.cwd(), args.config, dataRoot);
   const here = __dirname; // dist/
   const reporterPath = path.join(here, 'reporter.cjs');
   const webDir = path.join(here, 'web');
 
-  const store = new RunStore(project.dataDir);
-  const manager = new RunManager(project, store, reporterPath);
-  manager.recover();
+  const workspace = new Workspace(dataRoot, reporterPath);
+  workspace.open(args.project ?? process.cwd(), args.config);
 
-  let discovery: Discovery | undefined;
-  let discovering: Promise<Discovery> | null = null;
-  const refresh = (): Promise<Discovery> => {
-    if (discovering) return discovering;
-    discovering = discover(project, reporterPath)
-      .then((d) => {
-        discovery = d;
-        manager.discoveryInfo = { at: d.at, tests: d.tests.length };
-        return d;
-      })
-      .catch((e: Error) => {
-        manager.discoveryInfo = { at: Date.now(), tests: 0, error: e.message };
-        if (discovery) discovery = { ...discovery, error: e.message };
-        throw e;
-      })
-      .finally(() => {
-        discovering = null;
-        manager.emit('status', manager.status());
-      });
-    return discovering;
-  };
-  refresh().catch((e: Error) => console.error(`[pw-monitor] discovery failed: ${e.message}`));
-
-  const app = createApp({ manager, webDir, port, getDiscovery: () => discovery, refreshDiscovery: refresh });
+  const app = createApp({ workspace, webDir, port });
   const server = app.listen(port, '127.0.0.1', () => {
+    const project = workspace.project;
     console.log(`[pw-monitor] ${project.name} (${path.relative(project.dir, project.configFile)}) · Playwright ${project.playwrightVersion}`);
     console.log(`[pw-monitor] dashboard: http://127.0.0.1:${port}`);
-    console.log(`[pw-monitor] runs are stored in ${store.root}`);
+    console.log(`[pw-monitor] data folder: ${dataRoot}`);
   });
   server.on('error', (e: NodeJS.ErrnoException) => {
     console.error(e.code === 'EADDRINUSE' ? `[pw-monitor] port ${port} is in use (pass --port)` : `[pw-monitor] ${e.message}`);

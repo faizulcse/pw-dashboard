@@ -20,14 +20,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import type { Discovery, ServerStatus, StreamMessage } from '../shared/api';
+import type { ServerStatus, StreamMessage } from '../shared/api';
 import type { MonitorEvent } from '../shared/events';
 import { reduceEvents } from '../shared/run-state';
-import { ConflictError, type RunManager } from './runner';
+import { ProjectError } from './project';
+import { ConflictError } from './runner';
 import { RUN_ID, isInside } from './store';
 import { readEvents } from './tail';
 import { currentEnvironment } from './environment';
 import { RequestError, validateRunRequest } from './validate';
+import { listFolder, type Workspace } from './workspace';
 
 const CONTENT_TYPES: Record<string, string> = {
   '.png': 'image/png',
@@ -41,11 +43,9 @@ const CONTENT_TYPES: Record<string, string> = {
 };
 
 export interface AppOptions {
-  manager: RunManager;
+  workspace: Workspace;
   webDir: string;
   port: number;
-  getDiscovery: () => Discovery | undefined;
-  refreshDiscovery: () => Promise<Discovery>;
 }
 
 function failingTestIds(events: MonitorEvent[]): string[] {
@@ -55,8 +55,8 @@ function failingTestIds(events: MonitorEvent[]): string[] {
 }
 
 export function createApp(opts: AppOptions): express.Express {
-  const { manager } = opts;
-  const store = manager.store;
+  const ws = opts.workspace;
+  // The project can change at any time: always go through the workspace.
   const app = express();
   app.disable('x-powered-by');
 
@@ -74,43 +74,72 @@ export function createApp(opts: AppOptions): express.Express {
 
   const runParam = (req: Request, res: Response): string | null => {
     const id = String(req.params.id ?? req.query.run ?? '');
-    if (!RUN_ID.test(id) || !store.exists(id)) {
+    if (!RUN_ID.test(id) || !ws.manager.store.exists(id)) {
       res.status(404).json({ error: 'run not found' });
       return null;
     }
     return id;
   };
 
-  app.get('/api/status', (_req, res) => void res.json(manager.status()));
+  app.get('/api/status', (_req, res) => void res.json(ws.manager.status()));
 
   app.get('/api/discovery', (_req, res) => {
-    const d = opts.getDiscovery();
+    const d = ws.discovery;
     if (!d) return void res.status(503).json({ error: 'discovery is still running' });
     res.json(d);
   });
 
   app.post('/api/discovery/refresh', async (_req, res) => {
     try {
-      res.json(await opts.refreshDiscovery());
+      res.json(await ws.refresh());
     } catch (e) {
       res.status(500).json({ error: (e as Error).message });
     }
   });
 
-  app.get('/api/environment', (_req, res) => void res.json(currentEnvironment(manager.project.dir, opts.getDiscovery())));
+  app.get('/api/projects/recent', (_req, res) => void res.json({ current: ws.project.dir, projects: ws.recent() }));
 
-  app.get('/api/runs', (_req, res) => void res.json({ runs: store.list() }));
+  app.get('/api/folders', (req, res) => {
+    try {
+      res.json(listFolder(typeof req.query.path === 'string' && req.query.path ? req.query.path : undefined));
+    } catch (e) {
+      res.status(e instanceof ProjectError ? 400 : 500).json({ error: (e as Error).message });
+    }
+  });
+
+  app.post('/api/project', (req, res) => {
+    const body = req.body as { dir?: unknown; config?: unknown };
+    if (typeof body?.dir !== 'string' || !body.dir.trim() || body.dir.length > 1000) {
+      return void res.status(400).json({ error: 'dir must be a folder path' });
+    }
+    if (body.config !== undefined && (typeof body.config !== 'string' || body.config.includes('/') || body.config.includes('\\'))) {
+      return void res.status(400).json({ error: 'config must be a file name in that folder' });
+    }
+    try {
+      ws.open(body.dir.trim(), body.config as string | undefined);
+      res.json(ws.manager.status());
+    } catch (e) {
+      if (e instanceof ConflictError) return void res.status(409).json({ error: e.message });
+      if (e instanceof ProjectError) return void res.status(400).json({ error: e.message });
+      const err = e as NodeJS.ErrnoException;
+      res.status(err.code === 'ENOENT' || err.code === 'EACCES' ? 400 : 500).json({ error: err.message });
+    }
+  });
+
+  app.get('/api/environment', (_req, res) => void res.json(currentEnvironment(ws.manager.project.dir, ws.discovery)));
+
+  app.get('/api/runs', (_req, res) => void res.json({ project: ws.project.dir, runs: ws.manager.store.list() }));
 
   app.post('/api/runs', (req, res) => {
-    const discovery = opts.getDiscovery();
+    const discovery = ws.discovery;
     if (!discovery || discovery.error) {
       return void res.status(503).json({ error: discovery?.error ?? 'discovery has not finished yet' });
     }
     try {
       const run = validateRunRequest(req.body, discovery, (runId) =>
-        store.exists(runId) ? failingTestIds(readEvents(store.eventsFile(runId))) : null,
+        ws.manager.store.exists(runId) ? failingTestIds(readEvents(ws.manager.store.eventsFile(runId))) : null,
       );
-      const meta = manager.start(run);
+      const meta = ws.manager.start(run);
       res.status(202).json(meta);
     } catch (e) {
       if (e instanceof RequestError) return void res.status(400).json({ error: e.message });
@@ -125,7 +154,7 @@ export function createApp(opts: AppOptions): express.Express {
       return void res.status(400).json({ error: 'graceSeconds must be a whole number from 1 to 120' });
     }
     try {
-      res.status(202).json(manager.stop(grace as number | undefined));
+      res.status(202).json(ws.manager.stop(grace as number | undefined));
     } catch (e) {
       if (e instanceof ConflictError) return void res.status(409).json({ error: e.message });
       res.status(500).json({ error: (e as Error).message });
@@ -134,27 +163,27 @@ export function createApp(opts: AppOptions): express.Express {
 
   app.get('/api/runs/:id', (req, res) => {
     const id = runParam(req, res);
-    if (id) res.json(store.read(id));
+    if (id) res.json(ws.manager.store.read(id));
   });
 
   app.get('/api/runs/:id/events', (req, res) => {
     const id = runParam(req, res);
     if (!id) return;
     res.type('application/x-ndjson').set('Cache-Control', 'no-store');
-    const file = store.eventsFile(id);
+    const file = ws.manager.store.eventsFile(id);
     if (!fs.existsSync(file)) return void res.send('');
     fs.createReadStream(file).pipe(res);
   });
 
   app.get('/api/runs/:id/log', (req, res) => {
     const id = runParam(req, res);
-    if (id) res.type('text/plain; charset=utf-8').set('Cache-Control', 'no-store').send(store.logTail(id));
+    if (id) res.type('text/plain; charset=utf-8').set('Cache-Control', 'no-store').send(ws.manager.store.logTail(id));
   });
 
   app.use('/api/runs/:id/report', (req, res, next) => {
     const id = String(req.params.id);
-    if (!RUN_ID.test(id) || !store.exists(id)) return void res.status(404).send('run not found');
-    express.static(store.reportDir(id), { index: 'index.html', dotfiles: 'deny' })(req, res, next);
+    if (!RUN_ID.test(id) || !ws.manager.store.exists(id)) return void res.status(404).send('run not found');
+    express.static(ws.manager.store.reportDir(id), { index: 'index.html', dotfiles: 'deny' })(req, res, next);
   });
 
   app.get('/api/artifact', (req, res) => {
@@ -164,7 +193,7 @@ export function createApp(opts: AppOptions): express.Express {
     if (!path.isAbsolute(wanted)) return void res.status(400).json({ error: 'bad path' });
     if (!fs.existsSync(wanted)) return void res.status(410).json({ error: 'artifact is no longer on disk' });
     const real = fs.realpathSync(wanted);
-    if (!isInside(real, fs.realpathSync(store.dir(id)))) {
+    if (!isInside(real, fs.realpathSync(ws.manager.store.dir(id)))) {
       return void res.status(403).json({ error: 'path is outside this run' });
     }
     const type = CONTENT_TYPES[path.extname(real).toLowerCase()];
@@ -188,12 +217,12 @@ export function createApp(opts: AppOptions): express.Express {
     };
     const message = (m: StreamMessage) => send('message', m);
 
-    message({ kind: 'status', status: manager.status() });
+    message({ kind: 'status', status: ws.manager.status() });
 
     // Resume: Last-Event-ID is "<runId>:<seq>". Same run → only newer events.
     const last = String(req.headers['last-event-id'] ?? '');
     const [lastRun, lastSeq] = [last.slice(0, last.lastIndexOf(':')), Number(last.slice(last.lastIndexOf(':') + 1))];
-    const current = manager.currentEvents();
+    const current = ws.manager.currentEvents();
     if (current) {
       const from = lastRun === current.runId && Number.isFinite(lastSeq) ? lastSeq : 0;
       if (from === 0) message({ kind: 'reset', runId: current.runId });
@@ -203,15 +232,15 @@ export function createApp(opts: AppOptions): express.Express {
     const onStatus = (status: ServerStatus) => message({ kind: 'status', status });
     const onEvent = (runId: string, e: MonitorEvent) => send('event', e, `${runId}:${e.seq}`);
     const onLog = (runId: string, text: string) => message({ kind: 'log', runId, text });
-    manager.on('status', onStatus);
-    manager.on('event', onEvent);
-    manager.on('log', onLog);
+    ws.on('status', onStatus);
+    ws.on('event', onEvent);
+    ws.on('log', onLog);
     const keepAlive = setInterval(() => res.write(': keep-alive\n\n'), 15_000);
     req.on('close', () => {
       clearInterval(keepAlive);
-      manager.off('status', onStatus);
-      manager.off('event', onEvent);
-      manager.off('log', onLog);
+      ws.off('status', onStatus);
+      ws.off('event', onEvent);
+      ws.off('log', onLog);
     });
   });
 

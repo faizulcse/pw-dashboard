@@ -138,6 +138,7 @@ export class RunManager extends EventEmitter<RunManagerEvents> {
             ...run.env,
             [ENV.eventsFile]: this.store.eventsFile(runId),
             [ENV.runId]: runId,
+            [ENV.configFile]: this.project.configFile,
             FORCE_COLOR: '0',
           },
         });

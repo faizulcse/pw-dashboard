@@ -19,7 +19,12 @@ node plugins/pw-monitor/scripts/pw-monitor.mjs stop
 
 `--project` is the folder holding `playwright.config.*` (default: the
 current folder); `--config <file>` picks another config in it, `--port`
-another port. The project needs its own `@playwright/test` installed; the
+another port. To work on another project later, change the folder on the
+Configuration page: type a path, pick a recent project, or browse folders
+in your home folder (folders with a Playwright config are marked). When the
+folder has several configs (e.g. `playwright.ci.config.ts`), choose one.
+Switching waits until no run is in progress; each project keeps its own
+runs. The project needs its own `@playwright/test` installed; the
 dashboard uses that version. Runs are stored in
 `~/.pw-monitor/projects/<project>-<hash>/runs/<run id>/` (events, runner
 output, screenshots / videos / traces, HTML report), or under

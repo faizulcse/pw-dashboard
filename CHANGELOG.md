@@ -18,6 +18,10 @@
   or the runner work (`NODE_OPTIONS`, `PATH`, `LD_*`, `DYLD_*`,
   `PW_MONITOR_*`) are refused; values are never stored (the run keeps the
   names).
+- Switch projects on the Configuration page: type a folder, pick a recent
+  project or browse folders in the home folder, and choose the config file
+  when there are several. Allowed while no run is in progress; each project
+  keeps its own runs and discovery.
 - Live updates over server-sent events, resuming after a reconnect.
 - Stop: SIGINT to the run's process group, SIGKILL after the grace period.
   Runs survive a server restart and are re-attached; killed or crashed runs
@@ -49,3 +53,11 @@
 - Sample suite (`sample-suite/`) with a pass, five typical failure types, a
   flaky test, a slow test, skip / fixme and tags.
 - `tools/check-events.mjs` to validate an events file.
+
+### Fixed
+
+- Run failed / Run selected in a single project: test locations came after
+  `--project`, which takes several values, so Playwright read them as project
+  names. Locations now come first and options use `--name=value`.
+- The run's config showed the temporary wrapper's name instead of the
+  project's own config file.

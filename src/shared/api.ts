@@ -137,3 +137,29 @@ export function reservedEnvKey(key: string): string | undefined {
   }
   return undefined;
 }
+
+/** A project the dashboard opened before. */
+export interface RecentProject {
+  dir: string;
+  configFile: string;
+  name: string;
+  lastUsed: number;
+}
+
+/** One folder in the folder picker: its sub-folders and Playwright configs. */
+export interface FolderListing {
+  path: string;
+  parent?: string;
+  home: string;
+  /** Playwright config files in this folder (names only). */
+  configs: string[];
+  folders: { name: string; path: string; hasConfig: boolean }[];
+  /** Outside the home folder: sub-folders are not listed. */
+  outsideHome?: boolean;
+}
+
+export interface OpenProjectRequest {
+  dir: string;
+  /** A config file name in that folder; default: playwright.config.*. */
+  config?: string;
+}

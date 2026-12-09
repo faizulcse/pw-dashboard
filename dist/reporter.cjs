@@ -41,7 +41,9 @@ var EVENT_SCHEMA_VERSION = 1;
 var ENV = {
   eventsFile: "PW_MONITOR_EVENTS_FILE",
   runId: "PW_MONITOR_RUN_ID",
-  steps: "PW_MONITOR_STEPS"
+  steps: "PW_MONITOR_STEPS",
+  /** The project's own config when the run uses the dashboard's wrapper config. */
+  configFile: "PW_MONITOR_CONFIG_FILE"
 };
 var USER_STEP_CATEGORIES = ["test.step", "expect", "pw:api"];
 
@@ -149,10 +151,15 @@ function reporterName(entry) {
 function projectDirOf(config) {
   return config.configFile ? import_node_path.default.dirname(config.configFile) : config.rootDir;
 }
+function ownConfigFile(config) {
+  const own = process.env[ENV.configFile];
+  if (own && config.configFile && import_node_path.default.dirname(own) === import_node_path.default.dirname(config.configFile)) return own;
+  return config.configFile;
+}
 function safeConfig(config) {
   const rootDir = projectDirOf(config);
   return {
-    configFile: config.configFile,
+    configFile: ownConfigFile(config),
     projectDir: rootDir,
     rootDir: config.rootDir,
     workers: config.workers,

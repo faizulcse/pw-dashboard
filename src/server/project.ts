@@ -6,6 +6,8 @@ import path from 'node:path';
 import type { ProjectInfo } from '../shared/api';
 
 const CONFIG_NAMES = ['ts', 'js', 'mts', 'mjs', 'cts', 'cjs'].map((ext) => `playwright.config.${ext}`);
+/** playwright.config.ts and variants such as playwright.ci.config.ts. */
+export const CONFIG_FILE = /^playwright(\.[\w-]+)*\.config\.[cm]?[jt]s$/;
 
 export interface Project extends ProjectInfo {
   /** Absolute path to the project's own @playwright/test cli.js. */
@@ -17,7 +19,9 @@ export interface Project extends ProjectInfo {
 export class ProjectError extends Error {}
 
 export function resolveProject(dirArg: string, configArg: string | undefined, dataRoot: string): Project {
-  const dir = fs.realpathSync(path.resolve(dirArg));
+  const wanted = path.resolve(dirArg.replace(/^~(?=$|\/)/, os.homedir()));
+  if (!fs.existsSync(wanted)) throw new ProjectError(`${wanted} does not exist`);
+  const dir = fs.realpathSync(wanted);
   if (!fs.statSync(dir).isDirectory()) throw new ProjectError(`${dir} is not a folder`);
 
   let configFile: string | undefined;
@@ -25,11 +29,13 @@ export function resolveProject(dirArg: string, configArg: string | undefined, da
     configFile = path.resolve(dir, configArg);
     if (!fs.existsSync(configFile)) throw new ProjectError(`config not found: ${configFile}`);
   } else {
-    configFile = CONFIG_NAMES.map((n) => path.join(dir, n)).find((f) => fs.existsSync(f));
-    if (!configFile) throw new ProjectError(`no playwright.config.* in ${dir} (pass --config)`);
+    configFile =
+      CONFIG_NAMES.map((n) => path.join(dir, n)).find((f) => fs.existsSync(f)) ??
+      fs.readdirSync(dir).sort().filter((n) => CONFIG_FILE.test(n)).map((n) => path.join(dir, n))[0];
+    if (!configFile) throw new ProjectError(`no playwright.config.* in ${dir}`);
   }
   if (path.dirname(configFile) !== dir) {
-    throw new ProjectError('the config file must be in the project folder (pass that folder as --project)');
+    throw new ProjectError('the config file must be in the project folder');
   }
 
   // Use the project's own Playwright, never a copy of ours.

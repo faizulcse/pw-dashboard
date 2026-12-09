@@ -130,21 +130,20 @@ export function validateRunRequest(
     environment = raw.environment;
   }
 
-  const args: string[] = [];
+  // Positional filters first: --project takes several values and would swallow
+  // anything after it. Options use --name=value, so a value starting with "-"
+  // is never read as an option.
+  const args: string[] = selected.length ? [...new Set(selected.map((t) => `${t.file}:${t.line}`))] : [...files];
   // Specific tests run in the projects they belong to.
   const runProjects = selected.length && !projects.length ? [...new Set(selected.map((t) => t.project))] : projects;
-  for (const p of runProjects) args.push('--project', p);
+  for (const p of runProjects) args.push(`--project=${p}`);
 
   const tagPattern = tags.length ? `(${tags.map(escapeRegex).join('|')})(?![\\w-])` : undefined;
   const pattern = tagPattern && grep ? `^(?=.*${tagPattern})(?=.*(?:${grep}))` : (tagPattern ?? grep);
-  if (pattern) args.push('--grep', pattern);
-  if (workers !== undefined) args.push('--workers', String(workers));
-  if (retries !== undefined) args.push('--retries', String(retries));
+  if (pattern) args.push(`--grep=${pattern}`);
+  if (workers !== undefined) args.push(`--workers=${workers}`);
+  if (retries !== undefined) args.push(`--retries=${retries}`);
   if (raw.headed === true) args.push('--headed');
-
-  // Positional filters last: specific tests by file:line, or whole files.
-  if (selected.length) args.push(...[...new Set(selected.map((t) => `${t.file}:${t.line}`))]);
-  else args.push(...files);
 
   // Extra variables. Errors name the variable, never echo its value.
   const extra: Record<string, string> = {};

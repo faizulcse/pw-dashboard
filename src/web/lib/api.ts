@@ -1,4 +1,14 @@
-import type { Discovery, EnvironmentInfo, RunListItem, RunMeta, RunRequest } from '../../shared/api';
+import type {
+  Discovery,
+  EnvironmentInfo,
+  FolderListing,
+  OpenProjectRequest,
+  RecentProject,
+  RunListItem,
+  RunMeta,
+  RunRequest,
+  ServerStatus,
+} from '../../shared/api';
 import type { MonitorEvent } from '../../shared/events';
 
 export class ApiError extends Error {
@@ -24,8 +34,9 @@ async function json<T>(res: Response): Promise<T> {
 const post = (url: string, body: unknown) =>
   fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
 
-export async function listRuns(): Promise<RunListItem[]> {
-  return (await json<{ runs: RunListItem[] }>(await fetch('/api/runs'))).runs;
+/** Stored runs of the current project, and which project that is. */
+export async function listRuns(): Promise<{ project: string; runs: RunListItem[] }> {
+  return json<{ project: string; runs: RunListItem[] }>(await fetch('/api/runs'));
 }
 
 export async function getRun(runId: string): Promise<RunMeta> {
@@ -78,4 +89,16 @@ export function reportUrl(runId: string): string {
 
 export async function getEnvironment(): Promise<EnvironmentInfo> {
   return json<EnvironmentInfo>(await fetch('/api/environment'));
+}
+
+export async function getRecentProjects(): Promise<RecentProject[]> {
+  return (await json<{ projects: RecentProject[] }>(await fetch('/api/projects/recent'))).projects;
+}
+
+export async function listFolder(path?: string): Promise<FolderListing> {
+  return json<FolderListing>(await fetch(`/api/folders${path ? `?path=${encodeURIComponent(path)}` : ''}`));
+}
+
+export async function openProject(request: OpenProjectRequest): Promise<ServerStatus> {
+  return json<ServerStatus>(await post('/api/project', request));
 }

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Discovery, RunMeta, RunRequest } from '../shared/api';
+import { ProjectPicker } from './components/ProjectPicker';
 import { ExecutionButtons, RunDialog, StopDialog } from './components/RunControls';
 import { TestDetail } from './components/TestDetail';
 import { Empty, PhaseBadge, Segmented, Select } from './components/ui';
@@ -67,7 +68,7 @@ export function App() {
   const [route, setRoute] = useState(readRoute);
   const [testId, setTestId] = useState<string>();
   const server = useServer();
-  const { runs, error: runsError } = useRunList(server.runsVersion);
+  const { runs: listed, project: runsProject, error: runsError } = useRunList(server.runsVersion);
   const [selected, setSelected] = useState<string | undefined>(() => new URLSearchParams(window.location.search).get('run') ?? undefined);
   const [discovery, setDiscovery] = useState<Discovery>();
   const [toast, setToast] = useState<string>();
@@ -103,10 +104,32 @@ export function App() {
     }
   }, [liveRunId, busy]);
 
-  // Otherwise default to the newest stored run.
+  // Another project was opened: start over with its runs and tests.
+  const projectDir = server.status?.project.dir;
+  const runs = useMemo(() => (runsProject && runsProject === projectDir ? listed : []), [listed, runsProject, projectDir]);
+  const lastProject = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (!selected && runs.length) setSelected(runs[0].runId);
-  }, [selected, runs]);
+    if (!projectDir) return;
+    if (lastProject.current && lastProject.current !== projectDir) {
+      setSelected(undefined);
+      setTestId(undefined);
+      setDiscovery(undefined);
+      setViewedMeta(undefined);
+      lastLive.current = undefined;
+      const url = new URL(window.location.href);
+      url.searchParams.delete('run');
+      window.history.replaceState(null, '', url);
+    }
+    lastProject.current = projectDir;
+  }, [projectDir]);
+
+  // Otherwise default to the newest stored run.
+  // (A list of another project, while switching, is not used.)
+  const runsReady = !!runsProject && runsProject === projectDir;
+  useEffect(() => {
+    if (!runsReady || (selected && selected === liveRunId)) return;
+    if (!selected || !runs.some((r) => r.runId === selected)) setSelected(runs[0]?.runId);
+  }, [runsReady, selected, runs, liveRunId]);
 
   useEffect(() => {
     if (!selected) return;
@@ -115,16 +138,18 @@ export function App() {
     window.history.replaceState(null, '', url);
   }, [selected]);
 
+  const current = server.status?.current;
   const viewingLive = !!selected && selected === server.liveRunId && !!server.live;
-  const view = useReplayedRun(viewingLive ? undefined : selected, settings.replaySpeed, settings.autoplay);
+  // Only runs of the current project are loaded (a switch leaves the old id selected for a moment).
+  const known = !!selected && (selected === current?.runId || runs.some((r) => r.runId === selected));
+  const view = useReplayedRun(viewingLive || !known ? undefined : selected, settings.replaySpeed, settings.autoplay);
   const state = viewingLive ? server.live : view.state;
   const replay = viewingLive ? null : view.replay;
 
   // Meta of the viewed run (report link, outcome).
   const listedOutcome = runs.find((r) => r.runId === selected)?.outcome;
-  const current = server.status?.current;
   useEffect(() => {
-    if (!selected) return setViewedMeta(undefined);
+    if (!selected || !known) return setViewedMeta(undefined);
     if (current?.runId === selected) return setViewedMeta(current);
     let alive = true;
     getRun(selected)
@@ -133,7 +158,7 @@ export function App() {
     return () => {
       alive = false;
     };
-  }, [selected, listedOutcome, current]);
+  }, [selected, known, listedOutcome, current]);
 
   const clock = useCallback(() => replay?.clock() ?? Date.now(), [replay]);
   const ticking = viewingLive ? state?.phase === 'running' : !!replay?.playing;
@@ -217,9 +242,13 @@ export function App() {
             <FlaskConical size={20} className="text-accent" />
             <div className="min-w-0">
               <div className="text-sm font-semibold">Playwright Monitor</div>
-              <div className="truncate text-[11px] text-ink-2" title={server.status?.project.dir}>
+              <a
+                href="#/config"
+                className="block truncate text-[11px] text-ink-2 hover:text-ink hover:underline"
+                title={`${server.status?.project.dir ?? ''}\nChange the project on the Configuration page`}
+              >
                 {server.status?.project.name ?? 'pw-monitor'}
-              </div>
+              </a>
             </div>
           </div>
           <nav className="flex-1 space-y-0.5 px-2" aria-label="Sections">
@@ -353,6 +382,11 @@ export function App() {
                   go('overview');
                 }}
               />
+            ) : route.page === 'config' && !props ? (
+              <div className="space-y-4">
+                <ProjectPicker />
+                <Empty>No runs in this project yet. The rest of the configuration shows after its first run.</Empty>
+              </div>
             ) : runsError && !server.status ? (
               <Empty>Cannot reach the pw-monitor server: {runsError}</Empty>
             ) : !selected && !runs.length ? (

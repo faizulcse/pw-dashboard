@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { ENV } from '../shared/events';
 import type { FullConfig, FullProject, TestError } from '@playwright/test/reporter';
 import type { SafeConfig, SafeProject, SafeUse, SerializedError, SourceLocation } from '../shared/events';
 
@@ -130,10 +131,17 @@ export function projectDirOf(config: FullConfig): string {
   return config.configFile ? path.dirname(config.configFile) : config.rootDir;
 }
 
+/** The project's own config: the dashboard runs through a wrapper next to it. */
+function ownConfigFile(config: FullConfig): string | undefined {
+  const own = process.env[ENV.configFile];
+  if (own && config.configFile && path.dirname(own) === path.dirname(config.configFile)) return own;
+  return config.configFile;
+}
+
 export function safeConfig(config: FullConfig): SafeConfig {
   const rootDir = projectDirOf(config);
   return {
-    configFile: config.configFile,
+    configFile: ownConfigFile(config),
     projectDir: rootDir,
     rootDir: config.rootDir,
     workers: config.workers,

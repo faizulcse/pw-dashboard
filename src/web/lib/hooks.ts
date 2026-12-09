@@ -98,6 +98,7 @@ export function useServer(): ServerView {
   const runRef = useRef<string | undefined>(undefined);
   const frame = useRef<number | null>(null);
   const lastKey = useRef('');
+  const projectRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     const source = new EventSource('/api/stream');
@@ -122,8 +123,17 @@ export function useServer(): ServerView {
     source.addEventListener('message', (m) => {
       const msg = JSON.parse((m as MessageEvent<string>).data) as StreamMessage;
       if (msg.kind === 'status') {
+        // Another project: the live run of the previous one no longer applies.
+        if (projectRef.current && projectRef.current !== msg.status.project.dir) {
+          runRef.current = undefined;
+          stateRef.current = null;
+          setLiveRunId(undefined);
+          setLog('');
+          schedule();
+        }
+        projectRef.current = msg.status.project.dir;
         setStatus(msg.status);
-        const key = `${msg.status.phase}|${msg.status.current?.runId}|${msg.status.current?.outcome}`;
+        const key = `${msg.status.project.dir}|${msg.status.phase}|${msg.status.current?.runId}|${msg.status.current?.outcome}`;
         if (key !== lastKey.current) {
           lastKey.current = key;
           setRunsVersion((v) => v + 1);
@@ -153,14 +163,16 @@ export function useServer(): ServerView {
 
 /* ---------- run list ---------- */
 
-export function useRunList(version: number): { runs: RunListItem[]; error?: string } {
+export function useRunList(version: number): { runs: RunListItem[]; project?: string; error?: string } {
   const [runs, setRuns] = useState<RunListItem[]>([]);
+  const [project, setProject] = useState<string>();
   const [error, setError] = useState<string>();
   useEffect(() => {
     let alive = true;
     listRuns()
-      .then((r) => {
+      .then(({ project: dir, runs: r }) => {
         if (!alive) return;
+        setProject(dir);
         setRuns((prev) => (JSON.stringify(prev) === JSON.stringify(r) ? prev : r));
         setError(undefined);
       })
@@ -169,7 +181,7 @@ export function useRunList(version: number): { runs: RunListItem[]; error?: stri
       alive = false;
     };
   }, [version]);
-  return { runs, error };
+  return { runs, project, error };
 }
 
 /* ---------- replayed run ---------- */
