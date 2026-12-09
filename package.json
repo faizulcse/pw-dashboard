@@ -1,0 +1,23 @@
+{
+  "name": "pw-monitor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local Playwright test execution dashboard (build sources). Users run the committed dist/ build; these devDependencies are only for building it.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "build": "npm run build:reporter",
+    "build:reporter": "esbuild src/reporter/index.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/reporter.cjs --log-level=warning",
+    "typecheck": "tsc --noEmit",
+    "sample": "playwright test -c sample-suite",
+    "check:events": "node tools/check-events.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "20.19.43",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3"
+  }
+}
