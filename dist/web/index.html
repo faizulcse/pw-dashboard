@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Playwright Monitor</title>
+    <script>
+      // Apply the saved theme before first paint to avoid a flash.
+      try {
+        const t = JSON.parse(localStorage.getItem('pw-monitor.settings') || '{}').theme || 'system';
+        const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      } catch {}
+    </script>
+    <script type="module" crossorigin src="./assets/index-BbfMPiQX.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-D6AJ7HEo.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

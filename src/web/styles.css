@@ -1,0 +1,136 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/*
+ * Tokens. Chart chrome and status colors follow the validated data-viz
+ * palette; status colors always come with an icon and a label, never alone.
+ * Stack order passed → flaky → running → timed out → interrupted → failed →
+ * skipped → pending keeps adjacent colors distinguishable (CVD and normal).
+ */
+:root {
+  color-scheme: light;
+  --page: #f6f6f5;
+  --surface: #ffffff;
+  --surface-2: #f3f3f2;
+  --ink: #191919;
+  --ink-2: #666666;
+  --ink-3: #8a8a8a;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --border: rgba(11, 11, 11, 0.1);
+  --accent: #257de0;
+  --accent-ink: #1757ac;
+  --good-ink: #006c10;
+  --bad-ink: #b3261e;
+
+  --st-passed: #0aac23;
+  --st-flaky: #fbb315;
+  --st-running: #257de0;
+  --st-timedOut: #f18a59;
+  --st-interrupted: #6a4ce2;
+  --st-failed: #dc3c3d;
+  --st-skipped: #8a8a8a;
+  --st-pending: #c2c2c2;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --page: #0b0b0b;
+  --surface: #191919;
+  --surface-2: #222222;
+  --ink: #efefef;
+  --ink-2: #9c9c9c;
+  --ink-3: #7a7a7a;
+  --grid: #303030;
+  --axis: #474747;
+  --border: rgba(255, 255, 255, 0.1);
+  --accent: #338ced;
+  --accent-ink: #84b9f3;
+  --good-ink: #53c556;
+  --bad-ink: #f28b82;
+
+  --st-passed: #0aac23;
+  --st-flaky: #fbb315;
+  --st-running: #338ced;
+  --st-timedOut: #f18a59;
+  --st-interrupted: #9887ef;
+  --st-failed: #dc3c3d;
+  --st-skipped: #7a7a7a;
+  --st-pending: #474747;
+}
+
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-grid: var(--grid);
+  --color-axis: var(--axis);
+  --color-line: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-good-ink: var(--good-ink);
+  --color-bad-ink: var(--bad-ink);
+  --font-sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Recharts chrome: recessive grid and axes, text in text tokens. */
+.recharts-cartesian-grid line {
+  stroke: var(--grid);
+}
+.recharts-cartesian-axis-line,
+.recharts-cartesian-axis-tick-line {
+  stroke: var(--axis);
+}
+.recharts-cartesian-axis-tick-value tspan,
+.recharts-text {
+  fill: var(--ink-2);
+  font-size: 11px;
+}
+.recharts-tooltip-cursor {
+  stroke: var(--axis);
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+.pulse {
+  animation: pulse-dot 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    animation: none;
+  }
+}
+
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}

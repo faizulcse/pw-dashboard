@@ -1,6 +1,14 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
+ * SLOW_MO=<ms> runs every browser action in slow motion (for watching a run,
+ * e.g. with --headed). Timeouts are stretched by the same amount so the
+ * tests fail the same way they do at full speed.
+ */
+const slowMo = Number(process.env.SLOW_MO ?? 0);
+const stretch = (ms: number) => (slowMo ? ms + slowMo * 20 : ms);
+
+/**
  * Sample suite for developing and demonstrating pw-monitor. Every test builds
  * its page with page.setContent, so no network or app is needed.
  *
@@ -12,8 +20,8 @@ export default defineConfig({
   fullyParallel: true,
   retries: 1,
   workers: 3,
-  timeout: 10_000,
-  expect: { timeout: 1_500 },
+  timeout: stretch(10_000),
+  expect: { timeout: stretch(1_500) },
   reporter: [['list'], ['html', { open: 'never', outputFolder: './playwright-report' }]],
   metadata: {
     testEnv: process.env.TEST_ENV ?? 'local',
@@ -25,7 +33,8 @@ export default defineConfig({
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
-    actionTimeout: 1_500,
+    actionTimeout: stretch(1_500),
+    launchOptions: { slowMo },
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },

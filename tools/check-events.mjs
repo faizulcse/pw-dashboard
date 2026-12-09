@@ -16,7 +16,8 @@ const args = process.argv.slice(2);
 const file = args.find((a, i) => !a.startsWith('--') && !['--forbid', '--expect-status'].includes(args[i - 1]));
 const forbid = args.flatMap((a, i) => (args[i - 1] === '--forbid' ? [a] : []));
 const allowIncomplete = args.includes('--allow-incomplete');
-const expectStatus = args[args.indexOf('--expect-status') + 1];
+const expectStatusAt = args.indexOf('--expect-status');
+const expectStatus = expectStatusAt >= 0 ? args[expectStatusAt + 1] : undefined;
 
 if (!file) {
   console.error('usage: check-events.mjs <events.ndjson> [--forbid TEXT]... [--allow-incomplete] [--expect-status STATUS]');

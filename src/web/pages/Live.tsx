@@ -1,0 +1,195 @@
+import { Download, Search } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import type { LiveStatus, TestState } from '../../shared/run-state';
+import { STATUS_ORDER } from '../../shared/run-state';
+import { Button, Card, Empty, Input, Select, StatusBadge, Th } from '../components/ui';
+import { cn, formatDuration, formatTime } from '../lib/format';
+import { STATUS } from '../lib/status';
+import { download, toCsv, toJson } from '../lib/export';
+import type { PageProps } from './types';
+
+type SortKey = 'order' | 'title' | 'duration' | 'status' | 'start';
+
+const STATUS_RANK = Object.fromEntries(STATUS_ORDER.map((s, i) => [s, i])) as Record<LiveStatus, number>;
+
+function startOf(t: TestState): number {
+  return t.attempts[0]?.startTime ?? Number.MAX_SAFE_INTEGER;
+}
+
+export function Live({ state, now, openTest, param }: PageProps) {
+  const [query, setQuery] = useState('');
+  const [status, setStatus] = useState<string>(param ?? 'all');
+  const [project, setProject] = useState('all');
+  const [file, setFile] = useState('all');
+  const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'order', dir: 'asc' });
+
+  const tests = useMemo(() => state.order.map((id) => state.tests[id]), [state.order, state.tests]);
+  const files = useMemo(() => [...new Set(tests.map((t) => t.file))].sort(), [tests]);
+  const projects = state.config.projects.map((p) => p.name);
+
+  const rows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const filtered = tests.filter(
+      (t) =>
+        (status === 'all' ||
+          t.status === status ||
+          (status === 'failedAny' && (t.status === 'failed' || t.status === 'timedOut' || t.status === 'interrupted'))) &&
+        (project === 'all' || t.project === project) &&
+        (file === 'all' || t.file === file) &&
+        (!q ||
+          t.title.toLowerCase().includes(q) ||
+          t.suitePath.join(' ').toLowerCase().includes(q) ||
+          t.file.toLowerCase().includes(q) ||
+          t.tags.some((tag) => tag.toLowerCase().includes(q)) ||
+          (t.errorSummary ?? '').toLowerCase().includes(q)),
+    );
+    const dir = sort.dir === 'asc' ? 1 : -1;
+    const by: Record<SortKey, (a: TestState, b: TestState) => number> = {
+      order: () => 0,
+      title: (a, b) => a.title.localeCompare(b.title),
+      duration: (a, b) => a.duration - b.duration,
+      status: (a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status],
+      start: (a, b) => startOf(a) - startOf(b),
+    };
+    return sort.key === 'order' ? filtered : [...filtered].sort((a, b) => by[sort.key](a, b) * dir);
+  }, [tests, query, status, project, file, sort]);
+
+  const toggle = (key: SortKey) =>
+    setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'duration' ? 'desc' : 'asc' }));
+  const sorted = (key: SortKey) => (sort.key === key ? sort.dir : false);
+  const current = tests.filter((t) => t.status === 'running');
+
+  return (
+    <div className="space-y-4">
+      {current.length > 0 && (
+        <Card className="border-[color:var(--st-running)]/40">
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 text-sm">
+            <span className="text-xs font-semibold tracking-wide text-ink-2 uppercase">Now running</span>
+            {current.slice(0, 6).map((t) => (
+              <button key={t.testId} onClick={() => openTest(t.testId)} className="flex min-w-0 items-center gap-2 text-left">
+                <StatusBadge status="running" compact />
+                <span className="truncate font-medium">{t.title}</span>
+                <span className="text-xs text-ink-2 tabular">{formatDuration(now - (t.attempts.at(-1)?.startTime ?? now))}</span>
+              </button>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative">
+          <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search tests, tags, errors"
+            aria-label="Search tests"
+            className="w-64 pl-8"
+          />
+        </div>
+        <Select
+          label="Status"
+          value={status}
+          onChange={setStatus}
+          options={[
+            { value: 'all', label: 'All statuses' },
+            { value: 'failedAny', label: 'Any failure' },
+            ...STATUS_ORDER.map((s) => ({ value: s, label: STATUS[s].label })),
+          ]}
+        />
+        <Select
+          label="Project"
+          value={project}
+          onChange={setProject}
+          options={[{ value: 'all', label: 'All projects' }, ...projects.map((p) => ({ value: p, label: p }))]}
+        />
+        <Select
+          label="File"
+          value={file}
+          onChange={setFile}
+          className="max-w-56"
+          options={[{ value: 'all', label: 'All files' }, ...files.map((f) => ({ value: f, label: f }))]}
+        />
+        <span className="ml-auto text-xs text-ink-2 tabular">
+          {rows.length} of {tests.length} tests
+        </span>
+        <Button size="sm" onClick={() => download(`${state.runId}.csv`, toCsv(rows), 'text/csv')}>
+          <Download size={13} /> CSV
+        </Button>
+        <Button size="sm" onClick={() => download(`${state.runId}.json`, toJson(state, rows), 'application/json')}>
+          <Download size={13} /> JSON
+        </Button>
+      </div>
+
+      <Card className="overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[960px] text-sm">
+            <thead className="border-b border-line bg-surface-2/60">
+              <tr>
+                <Th onClick={() => toggle('title')} sorted={sorted('title')}>
+                  Test
+                </Th>
+                <Th>Project</Th>
+                <Th onClick={() => toggle('status')} sorted={sorted('status')}>
+                  Status
+                </Th>
+                <Th>Worker</Th>
+                <Th onClick={() => toggle('start')} sorted={sorted('start')}>
+                  Start
+                </Th>
+                <Th onClick={() => toggle('duration')} sorted={sorted('duration')} className="text-right">
+                  Duration
+                </Th>
+                <Th className="text-right">Retry</Th>
+                <Th>Error</Th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {rows.map((t) => {
+                const last = t.attempts.at(-1);
+                const running = t.status === 'running';
+                const duration = running && last ? Math.max(0, now - last.startTime) : t.duration;
+                return (
+                  <tr
+                    key={t.testId}
+                    onClick={() => openTest(t.testId)}
+                    className={cn('cursor-pointer hover:bg-surface-2', running && 'bg-[color:var(--st-running)]/[0.07]')}
+                    style={running ? { boxShadow: 'inset 3px 0 0 var(--st-running)' } : undefined}
+                  >
+                    <td className="max-w-[340px] px-3 py-2">
+                      <div className="truncate font-medium text-ink">{t.title}</div>
+                      <div className="truncate text-xs text-ink-2">
+                        {running && t.currentStep ? (
+                          <span className="text-accent-ink">▸ {t.currentStep}</span>
+                        ) : (
+                          <>
+                            <span className="font-mono">
+                              {t.file}:{t.line}
+                            </span>
+                            {t.suitePath.length > 0 && ` · ${t.suitePath.join(' › ')}`}
+                          </>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-3 py-2 text-ink-2">{t.project}</td>
+                    <td className="px-3 py-2">
+                      <StatusBadge status={t.status} />
+                    </td>
+                    <td className="px-3 py-2 text-ink-2 tabular">{last && last.parallelIndex >= 0 ? `#${last.parallelIndex}` : '–'}</td>
+                    <td className="px-3 py-2 whitespace-nowrap text-ink-2 tabular">{formatTime(t.attempts[0]?.startTime)}</td>
+                    <td className="px-3 py-2 text-right text-ink tabular">{last ? formatDuration(duration) : '–'}</td>
+                    <td className="px-3 py-2 text-right text-ink-2 tabular">{Math.max(0, t.attempts.length - 1) || '–'}</td>
+                    <td className="max-w-[320px] truncate px-3 py-2 text-xs text-ink-2" title={t.errorSummary}>
+                      {t.errorSummary ?? ''}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {rows.length === 0 && <Empty>No tests match these filters.</Empty>}
+        </div>
+      </Card>
+    </div>
+  );
+}

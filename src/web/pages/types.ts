@@ -1,0 +1,14 @@
+import type { RunState } from '../../shared/run-state';
+
+export type PageId = 'overview' | 'live' | 'explorer' | 'failures' | 'history' | 'config' | 'settings';
+
+export interface PageProps {
+  state: RunState;
+  /** Events file of the run, for artifact URLs. */
+  file: string;
+  /** Current run time (replay clock or wall clock). */
+  now: number;
+  openTest: (testId: string) => void;
+  go: (page: PageId, param?: string) => void;
+  param?: string;
+}
