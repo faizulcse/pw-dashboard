@@ -33,7 +33,9 @@ import { RequestError, validateRunRequest } from './validate';
 import { PdfError, readProfile, readRecord, renderPdf, writeProfile, writeRecord } from './signoff';
 import { runCommand } from './command';
 import { EnvFileError, EnvFiles } from './envfile';
+import { JobError } from './jobs';
 import { Remote, RemoteError } from './remote';
+import { Setup } from './setup';
 import { listFolder, type Workspace } from './workspace';
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -95,7 +97,7 @@ export function createApp(opts: AppOptions): express.Express {
   ]);
   app.use('/api', (req: Request, res: Response, next: NextFunction) => {
     const p = req.baseUrl + req.path;
-    if (ws.ready || withoutProject.has(p) || p.startsWith('/api/remote/')) return next();
+    if (ws.ready || withoutProject.has(p) || p.startsWith('/api/remote/') || p.startsWith('/api/setup/')) return next();
     res.status(409).json({ error: 'choose a project first', noProject: true });
   });
 
@@ -166,6 +168,34 @@ export function createApp(opts: AppOptions): express.Express {
       return envFiles.view((req.body as { file?: unknown })?.file);
     }),
   );
+
+  // ---------- project setup: dependencies, browsers, new projects ----------
+  const setup = new Setup(ws.dataRoot, ws.reporterPath, () =>
+    ws.ready ? { dir: ws.project.dir, browsers: ws.discovery?.projects.map((p) => p.browser) } : undefined,
+  );
+  const setupRoute =
+    (fn: (req: Request) => unknown) =>
+    async (req: Request, res: Response): Promise<void> => {
+      try {
+        res.json(await fn(req));
+      } catch (e) {
+        if (e instanceof JobError) return void res.status(e.status).json({ error: e.message });
+        console.error(`[pw-dashboard] ${(e as Error).stack}`);
+        res.status(500).json({ error: (e as Error).message });
+      }
+    };
+  app.get('/api/setup/status', setupRoute((req) => setup.status(req.query.dir)));
+  app.post('/api/setup/command', setupRoute((req) => setup.command(req.body)));
+  app.post('/api/setup/run', setupRoute((req) => setup.run(req.body)));
+  app.get(
+    '/api/setup/jobs/:id',
+    setupRoute((req) => {
+      const job = setup.jobs.get(String(req.params.id));
+      if (!job) throw new JobError('That setup step is no longer known (the server restarted?).', 404);
+      return job;
+    }),
+  );
+  app.post('/api/setup/jobs/:id/cancel', setupRoute((req) => ({ cancelled: setup.jobs.cancel(String(req.params.id)) })));
 
   // ---------- projects from GitHub ----------
   const remote = new Remote(ws.dataRoot, ws.reporterPath);

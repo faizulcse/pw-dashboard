@@ -1,4 +1,4 @@
-import type { BrowserSession, ClonedRepo, Discovery, EnvironmentInfo, FolderListing, GitHubAuth, NoProjectStatus, OpenProjectRequest, RecentProject, RemoteJob, RepoInfo, RunListItem, RunMeta, RunRequest, ServerStatus } from '../../shared/api';
+import type { BrowserSession, ClonedRepo, Discovery, EnvironmentInfo, FolderListing, GitHubAuth, NoProjectStatus, OpenProjectRequest, RecentProject, RemoteJob, RepoInfo, RunListItem, RunMeta, RunRequest, ServerStatus, SetupCommand, SetupJob, SetupStatus } from '../../shared/api';
 import type { MonitorEvent } from '../../shared/events';
 import type { Decision, SignoffProfile, SignoffRecord, SignoffSummary } from '../../shared/signoff';
 
@@ -275,4 +275,27 @@ export async function getEnvRunList(): Promise<{ file: string; key: string }[]> 
 /** The terminal command for a Run dialog choice; reveal includes the masked values (for Copy). */
 export async function getRunCommand(request: RunRequest, reveal = false): Promise<{ command: string; secrets: number }> {
   return json<{ command: string; secrets: number }>(await post('/api/runs/command', { request, reveal }));
+}
+
+/* ---------- project setup ---------- */
+
+export async function getSetupStatus(dir?: string): Promise<SetupStatus> {
+  return json<SetupStatus>(await fetch(`/api/setup/status${dir ? `?dir=${encodeURIComponent(dir)}` : ''}`, { cache: 'no-store' }));
+}
+
+/** The command a setup step runs (step: deps, browsers or create, with its options). */
+export async function getSetupCommand(body: Record<string, unknown>): Promise<SetupCommand> {
+  return json<SetupCommand>(await post('/api/setup/command', body));
+}
+
+export async function runSetup(body: Record<string, unknown>): Promise<SetupJob> {
+  return json<SetupJob>(await post('/api/setup/run', body));
+}
+
+export async function getSetupJob(id: string): Promise<SetupJob> {
+  return json<SetupJob>(await fetch(`/api/setup/jobs/${encodeURIComponent(id)}`, { cache: 'no-store' }));
+}
+
+export async function cancelSetupJob(id: string): Promise<void> {
+  await json<unknown>(await post(`/api/setup/jobs/${encodeURIComponent(id)}/cancel`, {}));
 }

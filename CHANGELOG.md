@@ -15,11 +15,25 @@ Claude Code plugin in qa-tools (history kept).
   variables `PW_DASHBOARD_*`, the per-run wrapper `.pw-dashboard.config.ts`,
   the page title "Playwright Dashboard".
 - "Start again" hints say `npx pw-dashboard start` when installed from npm.
+- A project without runs offers one row, **Run all tests** and
+  **Choose tests…**, instead of a Run tests… button above the whole run
+  toolbar (two ways into the same dialog, and Run failed / Stop that
+  could not do anything yet).
 - `dist/` is built on publish instead of committed; the package holds
   only `dist/`, the launcher and the docs, and has no runtime dependencies.
 
 ### Added
 
+- Project setup: a sidebar page that checks the project (config,
+  package.json / lockfile, @playwright/test, the browsers its config uses)
+  and installs the dependencies and the browsers, each step with its
+  command (Copy) and options (skip install scripts; browsers, --force,
+  --with-deps on Linux), run with a live log and Cancel. Installs stay in
+  the project or its git repository, never the home folder. A folder that
+  cannot open for lack of @playwright/test gets "Set up this folder" in
+  the project picker; "New project" creates one with create-playwright
+  (language, browsers, examples, GitHub Actions, browser download); a
+  failed test discovery offers "Set up project".
 - Sign-off report page (sidebar): every run with its result and sign-off
   (decision, tester, date), with Sign off… / Update…, PDF and Print per
   run, and the project's sign-off defaults and criteria (moved here from

@@ -19,13 +19,14 @@ import {
   Sun,
   TriangleAlert,
   Variable,
+  Wrench,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Discovery, RunMeta, RunRequest } from '../shared/api';
 import { ProjectPicker } from './components/ProjectPicker';
 import { SignoffDialog } from './components/Signoff';
-import { ExecutionButtons, RunDialog, StopDialog } from './components/RunControls';
+import { RunDialog, StopDialog } from './components/RunControls';
 import { TestDetail } from './components/TestDetail';
 import { Button, CopyButton, Dialog, Empty, PhaseBadge, Segmented, Select } from './components/ui';
 import {
@@ -46,6 +47,7 @@ import { useApplyTheme, useBrowsers, useHistory, useReplayedRun, useRunList, use
 import { Config } from './pages/Config';
 import { Environment } from './pages/Environment';
 import { SignoffPage } from './pages/SignoffPage';
+import { SetupPage } from './pages/SetupPage';
 import { Explorer } from './pages/Explorer';
 import { Failures } from './pages/Failures';
 import { History } from './pages/History';
@@ -63,6 +65,7 @@ const NAV: { id: PageId; label: string; icon: typeof Activity }[] = [
   { id: 'signoff', label: 'Sign-off report', icon: FileCheck2 },
   { id: 'config', label: 'Configuration', icon: SlidersHorizontal },
   { id: 'environment', label: 'Environment', icon: Variable },
+  { id: 'setup', label: 'Project setup', icon: Wrench },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
 ];
 
@@ -303,7 +306,7 @@ export function App() {
 
   const page = NAV.find((n) => n.id === route.page)!;
   // Pages about the project rather than one run: no run badge, picker or replay in the header.
-  const runHeader = route.page !== 'signoff' && route.page !== 'environment';
+  const runHeader = route.page !== 'signoff' && route.page !== 'environment' && route.page !== 'setup';
   const props = state && selected ? { state, runId: selected, now, openTest: setTestId, go, param: route.param } : null;
   const grace = current?.request.stopGraceSeconds ?? settings.stopGraceSeconds;
 
@@ -472,7 +475,7 @@ export function App() {
             </div>
           )}
 
-          {!waiting && state && selected && route.page !== 'settings' && route.page !== 'environment' && route.page !== 'signoff' && route.page !== 'history' && (
+          {!waiting && state && selected && route.page !== 'settings' && route.page !== 'environment' && route.page !== 'setup' && route.page !== 'signoff' && route.page !== 'history' && (
             <ModeBanner
               live={viewingLive && busy}
               startedAt={state.startTime}
@@ -512,6 +515,8 @@ export function App() {
               <Settings settings={settings} update={updateSettings} />
             ) : route.page === 'environment' ? (
               <Environment projectDir={server.status?.project.dir} />
+            ) : route.page === 'setup' ? (
+              <SetupPage />
             ) : route.page === 'signoff' ? (
               <SignoffPage
                 runs={runs}
@@ -552,15 +557,27 @@ export function App() {
                   browsers (projects), tags, the environment (local, test, staging…), headed or headless, workers and retries. The
                   dashboard switches to live monitoring as soon as the run starts.
                 </p>
-                <div className="mt-6 flex justify-center">
-                  <Button variant="default" disabled={busy || !discovery} onClick={() => control.openRunDialog()}>
-                    <Play size={14} /> Run tests…
+                {/* One choice of two: everything now, or pick what to run (no Run failed / Stop: there is no run yet). */}
+                <div className="mt-6 flex justify-center gap-2">
+                  <Button variant="default" disabled={busy || !discovery} onClick={() => void control.start({})}>
+                    <Play size={14} /> Run all tests
+                  </Button>
+                  <Button disabled={busy || !discovery} onClick={() => control.openRunDialog()}>
+                    <SlidersHorizontal size={14} /> Choose tests…
                   </Button>
                 </div>
-                <div className="mt-3 flex justify-center">
-                  <ExecutionButtons state={null} />
-                </div>
-                {!discovery && <p className="mt-3 text-xs">Finding the project's tests…</p>}
+                {discoveryError ? (
+                  <div role="alert" className="mx-auto mt-4 max-w-2xl space-y-2">
+                    <p className="text-xs whitespace-pre-wrap" style={{ color: 'var(--st-failed)' }}>
+                      The tests cannot be listed: {discoveryError.split('\n')[0]}
+                    </p>
+                    <Button onClick={() => go('setup')}>
+                      <Wrench size={14} /> Set up project
+                    </Button>
+                  </div>
+                ) : (
+                  !discovery && <p className="mt-3 text-xs">Finding the project's tests…</p>
+                )}
               </Empty>
             ) : viewedMeta?.outcome === 'error' && !state ? (
               <Empty>This run stopped before any test started. The reason is shown above.</Empty>

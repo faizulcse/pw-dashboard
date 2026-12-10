@@ -79,6 +79,31 @@ dashboard uses that version. Runs are stored in
 output, screenshots / videos / traces, HTML report), or under
 `PW_DASHBOARD_DATA_DIR`.
 
+### Project setup
+
+Every step shows the exact command and the folder it runs in, with
+**Copy**; run it from the dashboard (live output, **Cancel**) or paste it
+into a terminal.
+
+- **Project setup** (sidebar) checks the open project: config,
+  `package.json` and lockfile, the installed `@playwright/test`, and which
+  browsers the config's projects use and whether they are installed.
+  **1. Install dependencies** runs the project's package manager from its
+  lockfile (`npm ci`, `pnpm install --frozen-lockfile`, …), or adds
+  `@playwright/test` when `package.json` does not list it; optionally
+  without install scripts. In a monorepo it installs from the repository's
+  root lockfile; it never installs outside the project's git repository or
+  in your home folder. **2. Install browsers**: tick Chromium, Firefox,
+  WebKit (the ones the config uses are marked), optionally `--force`, and
+  on Linux `--with-deps`.
+- A folder that cannot open because `@playwright/test` is not installed
+  offers **Set up this folder** right there, and opens once it is.
+- **New project** (next to Local folder and GitHub repository) creates a
+  project with Playwright's own `create-playwright`: folder, TypeScript or
+  JavaScript, browsers, example tests, GitHub Actions workflow, whether to
+  download the browsers now; then **Open project**.
+- When the tests cannot be listed, the Overview offers **Set up project**.
+
 ### Environment variables
 
 The **Environment** page in the sidebar edits the project's `.env` file (or

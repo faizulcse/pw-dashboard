@@ -1,10 +1,11 @@
-import { ArrowUp, Check, Folder, FolderOpen, FolderSearch, GitFork, House, LoaderCircle } from 'lucide-react';
+import { ArrowUp, Check, Folder, FolderOpen, FolderSearch, GitFork, House, LoaderCircle, Wrench } from 'lucide-react';
 import { useContext, useEffect, useState } from 'react';
 import type { FolderListing, RecentProject } from '../../shared/api';
 import { getRecentProjects, listFolder, openProject } from '../lib/api';
 import { ControlContext } from '../lib/control';
 import { cn } from '../lib/format';
 import { GitHubProject } from './GitHubProject';
+import { NewProject, ProjectSetup } from './ProjectSetup';
 import { Badge, Button, Card, CardHeader, Input, Segmented } from './ui';
 
 /**
@@ -25,7 +26,8 @@ export function ProjectPicker({ onOpened }: { onOpened?: () => void } = {}) {
   const [browseError, setBrowseError] = useState<string>();
   const [error, setError] = useState<string>();
   const [opening, setOpening] = useState(false);
-  const [source, setSource] = useState<'local' | 'github'>('local');
+  const [source, setSource] = useState<'local' | 'github' | 'new'>('local');
+  const [setupDir, setSetupDir] = useState<string>();
 
   // Follow the current project (also after another tab switched it).
   useEffect(() => {
@@ -98,19 +100,30 @@ export function ProjectPicker({ onOpened }: { onOpened?: () => void } = {}) {
         subtitle="The Playwright project the dashboard runs. Its runs and history are kept separately per project."
       />
       <div className="px-4 pb-3">
-        <Segmented<'local' | 'github'>
+        <Segmented<'local' | 'github' | 'new'>
           label="Where the project is"
           value={source}
           onChange={setSource}
           options={[
             { value: 'local', label: 'Local folder' },
             { value: 'github', label: 'GitHub repository' },
+            { value: 'new', label: 'New project' },
           ]}
         />
       </div>
       {source === 'github' ? (
         <div className="px-4 pb-4">
           <GitHubProject onOpened={onOpened} blocked={blocked} />
+        </div>
+      ) : source === 'new' ? (
+        <div className="px-4 pb-4">
+          <NewProject
+            blocked={blocked}
+            onOpen={async (newDir) => {
+              await openProject({ dir: newDir });
+              onOpened?.();
+            }}
+          />
         </div>
       ) : (
         <div className="space-y-3 px-4 pb-4">
@@ -182,6 +195,29 @@ export function ProjectPicker({ onOpened }: { onOpened?: () => void } = {}) {
             <p role="alert" className="text-xs" style={{ color: error ? 'var(--st-failed)' : undefined }}>
               {error ?? blocked}
             </p>
+          )}
+          {/* A folder that cannot open yet: Playwright (or the whole node_modules) is not installed. */}
+          {error && /is not installed|Playwright CLI not found/.test(error) && setupDir !== dir.trim() && (
+            <Button type="button" onClick={() => setSetupDir(dir.trim())}>
+              <Wrench size={14} /> Set up this folder
+            </Button>
+          )}
+          {setupDir && setupDir === dir.trim() && (
+            <div className="rounded-md border border-line p-3">
+              <div className="mb-2 flex items-center gap-2 text-sm font-semibold">
+                <Wrench size={14} /> Set up {setupDir}
+                <button type="button" className="ml-auto text-xs font-normal text-ink-2 hover:text-ink" onClick={() => setSetupDir(undefined)}>
+                  Close
+                </button>
+              </div>
+              <ProjectSetup
+                dir={setupDir}
+                onChanged={(s) => {
+                  // Open it as soon as Playwright is installed.
+                  if (s.playwright && s.config) void open(setupDir, configs.length > 1 ? chosenConfig : undefined);
+                }}
+              />
+            </div>
           )}
 
           {browsing && (

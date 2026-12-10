@@ -287,7 +287,7 @@ function findConfigs(root: string): { dir: string; file: string }[] {
 }
 
 /** Where to install: the highest folder between the config and the clone root with a lockfile, else the nearest package.json. */
-function installTarget(root: string, configDir: string): { dir: string; pm: 'npm' | 'yarn' | 'pnpm'; lock: boolean } | undefined {
+export function installTarget(root: string, configDir: string): { dir: string; pm: 'npm' | 'yarn' | 'pnpm'; lock: boolean } | undefined {
   let nearest: string | undefined;
   let locked: { dir: string; pm: 'npm' | 'yarn' | 'pnpm' } | undefined;
   for (let d = configDir; ; d = path.dirname(d)) {
@@ -302,7 +302,7 @@ function installTarget(root: string, configDir: string): { dir: string; pm: 'npm
 }
 
 /** The package manager's install arguments (lockfile honoured). */
-function installArgs(
+export function installArgs(
   dir: string,
   pm: 'npm' | 'yarn' | 'pnpm',
   lock: boolean,

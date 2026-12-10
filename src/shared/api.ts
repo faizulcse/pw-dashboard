@@ -269,3 +269,51 @@ export interface OpenProjectRequest {
   /** A config file name in that folder; default: playwright.config.*. */
   config?: string;
 }
+
+/* ---------- project setup ---------- */
+
+export interface SetupBrowser {
+  name: 'chromium' | 'firefox' | 'webkit';
+  /** Used by the config's projects (or Chromium when that is not known). */
+  needed: boolean;
+  /** null: unknown until @playwright/test is installed. */
+  installed: boolean | null;
+}
+
+export interface SetupStatus {
+  dir: string;
+  /** The Playwright config file name, if the folder has one. */
+  config: string | null;
+  /** Where the dependencies install (the package.json / lockfile folder). */
+  packageDir: string | null;
+  packageManager: 'npm' | 'yarn' | 'pnpm' | null;
+  lockfile: boolean;
+  /** The package.json lists @playwright/test. */
+  listsPlaywright: boolean;
+  playwright: { version: string } | null;
+  browsers: SetupBrowser[];
+  /** Where `needed` comes from: the config's projects, or a Chromium default. */
+  neededFrom: 'config' | 'default';
+  platform: string;
+  /** A setup step is running. */
+  busy: boolean;
+}
+
+export interface SetupCommand {
+  command: string;
+  /** The folder it runs in. */
+  cwd: string;
+  /** The project folder it is for. */
+  dir: string;
+}
+
+export interface SetupJob {
+  id: string;
+  kind: 'deps' | 'browsers' | 'create';
+  dir: string;
+  state: 'running' | 'done' | 'failed' | 'cancelled';
+  log: string;
+  error?: string;
+  startedAt: number;
+  endedAt?: number;
+}
