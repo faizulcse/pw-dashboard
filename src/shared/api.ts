@@ -92,6 +92,12 @@ export interface ServerStatus {
   discovery?: { at: number; tests: number; error?: string };
 }
 
+/** /api/status before a project was chosen (first start). */
+export interface NoProjectStatus {
+  noProject: true;
+  phase: 'idle';
+}
+
 export interface RunListItem {
   runId: string;
   startedAt: number;

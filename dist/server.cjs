@@ -19370,7 +19370,7 @@ var require_view = __commonJS({
     "use strict";
     var debug = require_src()("express:view");
     var path10 = require("node:path");
-    var fs11 = require("node:fs");
+    var fs12 = require("node:fs");
     var dirname = path10.dirname;
     var basename = path10.basename;
     var extname = path10.extname;
@@ -19450,7 +19450,7 @@ var require_view = __commonJS({
     function tryStat(path11) {
       debug('stat "%s"', path11);
       try {
-        return fs11.statSync(path11);
+        return fs12.statSync(path11);
       } catch (e) {
         return void 0;
       }
@@ -23420,7 +23420,7 @@ var require_send = __commonJS({
     var escapeHtml = require_escape_html();
     var etag = require_etag();
     var fresh = require_fresh();
-    var fs11 = require("fs");
+    var fs12 = require("fs");
     var mime = require_mime_types();
     var ms = require_ms();
     var onFinished = require_on_finished();
@@ -23702,7 +23702,7 @@ var require_send = __commonJS({
       var i = 0;
       var self = this;
       debug('stat "%s"', path11);
-      fs11.stat(path11, function onstat(err, stat) {
+      fs12.stat(path11, function onstat(err, stat) {
         var pathEndsWithSep = path11[path11.length - 1] === sep;
         if (err && err.code === "ENOENT" && !extname(path11) && !pathEndsWithSep) {
           return next(err);
@@ -23719,7 +23719,7 @@ var require_send = __commonJS({
         }
         var p = path11 + "." + self._extensions[i++];
         debug('stat "%s"', p);
-        fs11.stat(p, function(err2, stat) {
+        fs12.stat(p, function(err2, stat) {
           if (err2) return next(err2);
           if (stat.isDirectory()) return next();
           self.emit("file", p, stat);
@@ -23737,7 +23737,7 @@ var require_send = __commonJS({
         }
         var p = join(path11, self._index[i]);
         debug('stat "%s"', p);
-        fs11.stat(p, function(err2, stat) {
+        fs12.stat(p, function(err2, stat) {
           if (err2) return next(err2);
           if (stat.isDirectory()) return next();
           self.emit("file", p, stat);
@@ -23749,7 +23749,7 @@ var require_send = __commonJS({
     SendStream.prototype.stream = function stream(path11, options) {
       var self = this;
       var res = this.res;
-      var stream2 = fs11.createReadStream(path11, options);
+      var stream2 = fs12.createReadStream(path11, options);
       this.emit("stream", stream2);
       stream2.pipe(res);
       function cleanup() {
@@ -24589,6 +24589,7 @@ var require_express2 = __commonJS({
 });
 
 // src/server/index.ts
+var import_node_fs11 = __toESM(require("node:fs"), 1);
 var import_node_path9 = __toESM(require("node:path"), 1);
 
 // src/server/app.ts
@@ -25929,6 +25930,7 @@ var Workspace = class extends import_node_events2.EventEmitter {
   }
   dataRoot;
   reporterPath;
+  /** Unset until a project is opened (first start without a saved project). */
   manager;
   discovery;
   discovering = null;
@@ -25937,8 +25939,27 @@ var Workspace = class extends import_node_events2.EventEmitter {
     event: (id, e) => this.emit("event", id, e),
     log: (id, t) => this.emit("log", id, t)
   };
+  /** A project is open. */
+  get ready() {
+    return !!this.manager;
+  }
   get project() {
+    if (!this.manager) throw new ProjectError("no project is open yet");
     return this.manager.project;
+  }
+  /**
+   * Opens the most recently used project that still opens. Returns it, or
+   * undefined when there is none (the dashboard then asks for one).
+   */
+  openLast() {
+    for (const p of this.recent()) {
+      try {
+        return this.open(p.dir, import_node_path7.default.basename(p.configFile));
+      } catch (e) {
+        console.error(`[pw-monitor] could not reopen ${p.dir}: ${e.message}`);
+      }
+    }
+    return void 0;
   }
   /** Opens a project. Throws ProjectError (bad folder) or ConflictError (run in progress). */
   open(dir, config) {
@@ -26071,6 +26092,11 @@ function createApp(opts) {
     next();
   });
   app.use(import_express.default.json({ limit: "256kb" }));
+  const withoutProject = /* @__PURE__ */ new Set(["/api/status", "/api/projects/recent", "/api/folders", "/api/project", "/api/server/stop"]);
+  app.use("/api", (req, res, next) => {
+    if (ws.ready || withoutProject.has(req.baseUrl + req.path)) return next();
+    res.status(409).json({ error: "choose a project first", noProject: true });
+  });
   const runParam = (req, res) => {
     const id = String(req.params.id ?? req.query.run ?? "");
     if (!RUN_ID.test(id) || !ws.manager.store.exists(id)) {
@@ -26079,7 +26105,12 @@ function createApp(opts) {
     }
     return id;
   };
-  app.get("/api/status", (_req, res) => void res.json(ws.manager.status()));
+  app.get("/api/status", (_req, res) => void res.json(ws.ready ? ws.manager.status() : { noProject: true, phase: "idle" }));
+  app.post("/api/server/stop", (_req, res) => {
+    const running = ws.ready && ws.manager.status().phase !== "idle";
+    res.json({ startCommand: opts.startCommand(), runKeepsGoing: running });
+    res.on("finish", () => setTimeout(opts.shutdown, 100));
+  });
   app.get("/api/discovery", (_req, res) => {
     const d = ws.discovery;
     if (!d) return void res.status(503).json({ error: "discovery is still running" });
@@ -26092,7 +26123,7 @@ function createApp(opts) {
       res.status(500).json({ error: e.message });
     }
   });
-  app.get("/api/projects/recent", (_req, res) => void res.json({ current: ws.project.dir, projects: ws.recent() }));
+  app.get("/api/projects/recent", (_req, res) => void res.json({ current: ws.ready ? ws.project.dir : void 0, projects: ws.recent() }));
   app.get("/api/folders", (req, res) => {
     try {
       res.json(listFolder(typeof req.query.path === "string" && req.query.path ? req.query.path : void 0));
@@ -26295,7 +26326,7 @@ function parseArgs(argv) {
 function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
-    console.log("usage: pw-monitor --project <dir> [--config <file>] [--port 4400] [--data-dir <dir>]");
+    console.log("usage: pw-monitor [--project <dir>] [--config <file>] [--port 4400] [--data-dir <dir>]");
     return;
   }
   const port = Number(args.port ?? process.env.PW_MONITOR_PORT ?? 4400);
@@ -26305,11 +26336,48 @@ function main() {
   const reporterPath = import_node_path9.default.join(here, "reporter.cjs");
   const webDir = import_node_path9.default.join(here, "web");
   const workspace = new Workspace(dataRoot, reporterPath);
-  workspace.open(args.project ?? process.cwd(), args.config);
-  const app = createApp({ workspace, webDir, port });
+  if (args.project) {
+    workspace.open(args.project, args.config);
+  } else {
+    const cwdHasConfig = (() => {
+      try {
+        return import_node_fs11.default.readdirSync(process.cwd()).some((n) => CONFIG_FILE.test(n));
+      } catch {
+        return false;
+      }
+    })();
+    if (cwdHasConfig) workspace.open(process.cwd(), args.config);
+    else if (!workspace.openLast()) console.log("[pw-monitor] no project yet: choose one in the dashboard");
+  }
+  const launcher = import_node_path9.default.join(here, "..", "scripts", "pw-monitor.mjs");
+  const quote = (s) => /^[\w./~@:+-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
+  const startCommand = () => [
+    "node",
+    quote(launcher),
+    "start",
+    ...workspace.ready ? ["--project", quote(workspace.project.dir)] : [],
+    ...port !== 4400 ? ["--port", String(port)] : []
+  ].join(" ");
+  let stopping = false;
+  const shutdown = () => {
+    if (stopping) return;
+    stopping = true;
+    const pidFile = import_node_path9.default.join(dataRoot, `server-${port}.pid`);
+    try {
+      if (import_node_fs11.default.readFileSync(pidFile, "utf8").trim() === String(process.pid)) import_node_fs11.default.rmSync(pidFile, { force: true });
+    } catch {
+    }
+    console.log("[pw-monitor] server stopped");
+    server.close();
+    server.closeAllConnections?.();
+    process.exit(0);
+  };
+  const app = createApp({ workspace, webDir, port, startCommand, shutdown });
   const server = app.listen(port, "127.0.0.1", () => {
-    const project = workspace.project;
-    console.log(`[pw-monitor] ${project.name} (${import_node_path9.default.relative(project.dir, project.configFile)}) \xB7 Playwright ${project.playwrightVersion}`);
+    if (workspace.ready) {
+      const project = workspace.project;
+      console.log(`[pw-monitor] ${project.name} (${import_node_path9.default.relative(project.dir, project.configFile)}) \xB7 Playwright ${project.playwrightVersion}`);
+    }
     console.log(`[pw-monitor] dashboard: http://127.0.0.1:${port}`);
     console.log(`[pw-monitor] data folder: ${dataRoot}`);
   });
@@ -26317,11 +26385,6 @@ function main() {
     console.error(e.code === "EADDRINUSE" ? `[pw-monitor] port ${port} is in use (pass --port)` : `[pw-monitor] ${e.message}`);
     process.exit(1);
   });
-  const shutdown = () => {
-    server.close();
-    server.closeAllConnections?.();
-    process.exit(0);
-  };
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
 }

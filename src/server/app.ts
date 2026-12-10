@@ -48,6 +48,10 @@ export interface AppOptions {
   workspace: Workspace;
   webDir: string;
   port: number;
+  /** The command that starts this server again. */
+  startCommand: () => string;
+  /** Stops the server (not a run in progress). */
+  shutdown: () => void;
 }
 
 function failingTestIds(events: MonitorEvent[]): string[] {
@@ -74,6 +78,13 @@ export function createApp(opts: AppOptions): express.Express {
   });
   app.use(express.json({ limit: '256kb' }));
 
+  // Before a project is chosen only these work; the dashboard shows the project picker.
+  const withoutProject = new Set(['/api/status', '/api/projects/recent', '/api/folders', '/api/project', '/api/server/stop']);
+  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+    if (ws.ready || withoutProject.has(req.baseUrl + req.path)) return next();
+    res.status(409).json({ error: 'choose a project first', noProject: true });
+  });
+
   const runParam = (req: Request, res: Response): string | null => {
     const id = String(req.params.id ?? req.query.run ?? '');
     if (!RUN_ID.test(id) || !ws.manager.store.exists(id)) {
@@ -83,7 +94,15 @@ export function createApp(opts: AppOptions): express.Express {
     return id;
   };
 
-  app.get('/api/status', (_req, res) => void res.json(ws.manager.status()));
+  app.get('/api/status', (_req, res) => void res.json(ws.ready ? ws.manager.status() : { noProject: true, phase: 'idle' }));
+
+  // Stops the dashboard server. A test run in progress keeps going and is
+  // re-attached on the next start.
+  app.post('/api/server/stop', (_req, res) => {
+    const running = ws.ready && ws.manager.status().phase !== 'idle';
+    res.json({ startCommand: opts.startCommand(), runKeepsGoing: running });
+    res.on('finish', () => setTimeout(opts.shutdown, 100));
+  });
 
   app.get('/api/discovery', (_req, res) => {
     const d = ws.discovery;
@@ -99,7 +118,7 @@ export function createApp(opts: AppOptions): express.Express {
     }
   });
 
-  app.get('/api/projects/recent', (_req, res) => void res.json({ current: ws.project.dir, projects: ws.recent() }));
+  app.get('/api/projects/recent', (_req, res) => void res.json({ current: ws.ready ? ws.project.dir : undefined, projects: ws.recent() }));
 
   app.get('/api/folders', (req, res) => {
     try {

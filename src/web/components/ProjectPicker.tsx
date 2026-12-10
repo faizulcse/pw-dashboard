@@ -1,8 +1,8 @@
 import { ArrowUp, Check, Folder, FolderOpen, FolderSearch, House, LoaderCircle } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import type { FolderListing, RecentProject } from '../../shared/api';
 import { getRecentProjects, listFolder, openProject } from '../lib/api';
-import { useControl } from '../lib/control';
+import { ControlContext } from '../lib/control';
 import { cn } from '../lib/format';
 import { Badge, Button, Card, CardHeader, Input } from './ui';
 
@@ -10,9 +10,11 @@ import { Badge, Button, Card, CardHeader, Input } from './ui';
  * The project folder the dashboard works on: type a path, pick a recent
  * project, or browse to a folder with a Playwright config.
  */
-export function ProjectPicker() {
-  const c = useControl();
-  const project = c.status?.project;
+/** onOpened: called once a project was opened (the first-start screen). */
+export function ProjectPicker({ onOpened }: { onOpened?: () => void } = {}) {
+  // Also shown before the dashboard has a project, outside ControlContext.
+  const c = useContext(ControlContext);
+  const project = c?.status?.project;
   const [dir, setDir] = useState(project?.dir ?? '');
   const [config, setConfig] = useState('');
   const [configs, setConfigs] = useState<string[]>([]);
@@ -33,6 +35,13 @@ export function ProjectPicker() {
       .then(setRecent)
       .catch(() => undefined);
   }, [project?.dir, project?.configFile]);
+
+  useEffect(() => {
+    if (project) return;
+    getRecentProjects()
+      .then(setRecent)
+      .catch(() => undefined);
+  }, [project]);
 
   // Config files of the typed folder (shown when there is more than one).
   useEffect(() => {
@@ -63,7 +72,7 @@ export function ProjectPicker() {
     ? config
     : (configs.find((f) => /^playwright\.config\./.test(f)) ?? configs[0]);
   const unchanged = !!project && dir.trim() === project.dir && (!chosenConfig || chosenConfig === currentConfig);
-  const blocked = c.busy ? 'Stop the run in progress before switching projects.' : undefined;
+  const blocked = c?.busy ? 'Stop the run in progress before switching projects.' : undefined;
 
   /** cfg undefined: the server picks the folder's own playwright.config.*. */
   const open = async (path: string, cfg: string | undefined) => {
@@ -72,6 +81,7 @@ export function ProjectPicker() {
     try {
       await openProject({ dir: path, ...(cfg && { config: cfg }) });
       setBrowsing(false);
+      onOpened?.();
     } catch (e) {
       setError((e as Error).message);
     } finally {

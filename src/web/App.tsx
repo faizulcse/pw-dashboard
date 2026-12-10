@@ -1,6 +1,8 @@
 import {
   Activity,
   FileCheck2,
+  History as ReportIcon,
+  LoaderCircle,
   FastForward,
   FlaskConical,
   History as HistoryIcon,
@@ -8,6 +10,7 @@ import {
   ListChecks,
   Moon,
   Pause,
+  Power,
   Play,
   RotateCcw,
   Settings as SettingsIcon,
@@ -22,8 +25,8 @@ import { ProjectPicker } from './components/ProjectPicker';
 import { SignoffDialog } from './components/Signoff';
 import { ExecutionButtons, RunDialog, StopDialog } from './components/RunControls';
 import { TestDetail } from './components/TestDetail';
-import { Empty, PhaseBadge, Segmented, Select } from './components/ui';
-import { ApiError, getDiscovery, getRun, refreshDiscovery, startRun, stopRun } from './lib/api';
+import { Button, CopyButton, Dialog, Empty, PhaseBadge, Segmented, Select } from './components/ui';
+import { ApiError, getDiscovery, getRun, refreshDiscovery, startRun, stopRun, stopServer } from './lib/api';
 import { ControlContext, type Control } from './lib/control';
 import { cn, formatDateTime } from './lib/format';
 import { useApplyTheme, useHistory, useReplayedRun, useRunList, useServer, useSettings, useTicker } from './lib/hooks';
@@ -58,6 +61,8 @@ const OUTCOME_LABEL: Record<string, string> = {
   error: 'error',
 };
 
+const WAIT_SECONDS = 5;
+
 function readRoute(): { page: PageId; param?: string } {
   const [, page, param] = window.location.hash.split('/');
   const id = NAV.find((n) => n.id === page)?.id ?? 'overview';
@@ -76,8 +81,17 @@ export function App() {
   const [toast, setToast] = useState<string>();
   const [stopOpen, setStopOpen] = useState(false);
   const [signoffOpen, setSignoffOpen] = useState(false);
+  const [stopServerOpen, setStopServerOpen] = useState(false);
+  const [serverStopped, setServerStopped] = useState<{ startCommand: string; runKeepsGoing: boolean }>();
   const [runDialog, setRunDialog] = useState<{ open: boolean; prefill?: RunRequest }>({ open: false });
   const [viewedMeta, setViewedMeta] = useState<RunMeta>();
+  // Opened without a run in the address (as the launcher does): wait a few
+  // seconds for a run to start before showing the latest report.
+  // The run shown by itself (latest report): its final results, not a replay.
+  const [autoPicked, setAutoPicked] = useState<string>();
+  const [waitLeft, setWaitLeft] = useState<number | null>(() =>
+    new URLSearchParams(window.location.search).has('run') ? null : WAIT_SECONDS,
+  );
 
   useEffect(() => {
     const onHash = () => setRoute(readRoute());
@@ -98,6 +112,16 @@ export function App() {
   // Follow the live run: a new run is selected as soon as it starts.
   const liveRunId = server.status?.current?.runId;
   const busy = !!server.status && server.status.phase !== 'idle';
+
+  // The countdown runs once the server answered; a run that starts ends it.
+  const statusKnown = !!server.status;
+  useEffect(() => {
+    if (waitLeft === null || !statusKnown) return;
+    if (busy || waitLeft <= 0) return setWaitLeft(null);
+    const t = setTimeout(() => setWaitLeft((w) => (w === null ? null : w - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [waitLeft, statusKnown, busy]);
+  const waiting = waitLeft !== null;
   const lastLive = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (liveRunId && busy && liveRunId !== lastLive.current) {
@@ -130,9 +154,12 @@ export function App() {
   // (A list of another project, while switching, is not used.)
   const runsReady = !!runsProject && runsProject === projectDir;
   useEffect(() => {
-    if (!runsReady || (selected && selected === liveRunId)) return;
-    if (!selected || !runs.some((r) => r.runId === selected)) setSelected(runs[0]?.runId);
-  }, [runsReady, selected, runs, liveRunId]);
+    if (!runsReady || waiting || (selected && selected === liveRunId)) return;
+    if (!selected || !runs.some((r) => r.runId === selected)) {
+      setAutoPicked(runs[0]?.runId);
+      setSelected(runs[0]?.runId);
+    }
+  }, [runsReady, waiting, selected, runs, liveRunId]);
 
   useEffect(() => {
     if (!selected) return;
@@ -145,7 +172,7 @@ export function App() {
   const viewingLive = !!selected && selected === server.liveRunId && !!server.live;
   // Only runs of the current project are loaded (a switch leaves the old id selected for a moment).
   const known = !!selected && (selected === current?.runId || runs.some((r) => r.runId === selected));
-  const view = useReplayedRun(viewingLive || !known ? undefined : selected, settings.replaySpeed, settings.autoplay);
+  const view = useReplayedRun(viewingLive || !known ? undefined : selected, settings.replaySpeed, settings.autoplay && selected !== autoPicked);
   const state = viewingLive ? server.live : view.state;
   const replay = viewingLive ? null : view.replay;
 
@@ -193,6 +220,7 @@ export function App() {
         try {
           const meta = await startRun({ stopGraceSeconds: settings.stopGraceSeconds, ...request });
           lastLive.current = meta.runId;
+          setWaitLeft(null);
           setSelected(meta.runId);
           setTestId(undefined);
           setToast(undefined);
@@ -286,6 +314,13 @@ export function App() {
               {connectionLabel}
             </div>
             {server.status && <div>Playwright {server.status.project.playwrightVersion}</div>}
+            <button
+              onClick={() => setStopServerOpen(true)}
+              disabled={server.connection !== 'open'}
+              className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-line px-2 py-1 text-[11px] font-medium text-ink-2 hover:text-ink disabled:opacity-45"
+            >
+              <Power size={12} /> Stop server
+            </button>
           </div>
         </aside>
 
@@ -376,6 +411,16 @@ export function App() {
             </div>
           )}
 
+          {!waiting && state && selected && route.page !== 'settings' && route.page !== 'history' && (
+            <ModeBanner
+              live={viewingLive && busy}
+              startedAt={state.startTime}
+              outcome={OUTCOME_LABEL[viewedMeta?.outcome ?? listedOutcome ?? ''] ?? undefined}
+              otherRunLive={busy && selected !== current?.runId}
+              onWatchLive={() => current && setSelected(current.runId)}
+            />
+          )}
+
           {viewedMeta && (viewedMeta.outcome === 'error' || viewedMeta.outcome === 'crashed') && viewedMeta.message && (
             <div role="alert" className="border-b border-line bg-surface-2 px-5 py-2.5 text-sm">
               <strong className="font-semibold">{viewedMeta.outcome === 'error' ? 'The run did not start:' : 'The runner crashed:'}</strong>
@@ -403,12 +448,29 @@ export function App() {
               </div>
             ) : runsError && !server.status ? (
               <Empty>Cannot reach the pw-monitor server: {runsError}</Empty>
+            ) : waiting && !selected ? (
+              <Waiting
+                seconds={waitLeft ?? 0}
+                hasRuns={runs.length > 0}
+                onSkip={() => setWaitLeft(null)}
+              />
             ) : !selected && !runs.length ? (
               <Empty>
-                <p>No runs yet. Start one here, or use Run… to pick projects, tags or files.</p>
+                <p className="text-base font-medium text-ink">No test execution history found</p>
+                <p className="mt-1">
+                  {server.status?.project.name ?? 'This project'} has no recorded runs yet. Run your tests from here: choose test files,
+                  browsers (projects), tags, the environment (local, test, staging…), headed or headless, workers and retries. The
+                  dashboard switches to live monitoring as soon as the run starts.
+                </p>
                 <div className="mt-6 flex justify-center">
+                  <Button variant="default" disabled={busy || !discovery} onClick={() => control.openRunDialog()}>
+                    <Play size={14} /> Run tests…
+                  </Button>
+                </div>
+                <div className="mt-3 flex justify-center">
                   <ExecutionButtons state={null} />
                 </div>
+                {!discovery && <p className="mt-3 text-xs">Finding the project's tests…</p>}
               </Empty>
             ) : viewedMeta?.outcome === 'error' && !state ? (
               <Empty>This run stopped before any test started. The reason is shown above.</Empty>
@@ -449,8 +511,126 @@ export function App() {
         {selected && !(busy && selected === current?.runId) && (
           <SignoffDialog open={signoffOpen} onClose={() => setSignoffOpen(false)} runId={selected} />
         )}
+        <Dialog
+          open={stopServerOpen}
+          onClose={() => setStopServerOpen(false)}
+          title="Stop the dashboard server?"
+          footer={
+            <>
+              <Button onClick={() => setStopServerOpen(false)}>Keep running</Button>
+              <Button
+                variant="danger"
+                onClick={async () => {
+                  setStopServerOpen(false);
+                  try {
+                    setServerStopped(await stopServer());
+                  } catch (e) {
+                    showError(e);
+                  }
+                }}
+              >
+                <Power size={14} /> Stop server
+              </Button>
+            </>
+          }
+        >
+          <p>The dashboard closes in every open tab. Your runs, settings and sign-offs are kept.</p>
+          {busy && (
+            <p className="mt-2">
+              The test run in progress keeps running; the dashboard picks it up again when you start the server.
+            </p>
+          )}
+        </Dialog>
+        {serverStopped && <ServerStopped {...serverStopped} />}
         <RunDialog open={runDialog.open} prefill={runDialog.prefill} settings={settings} onClose={() => setRunDialog({ open: false })} />
       </div>
     </ControlContext.Provider>
+  );
+}
+
+/** Shown over everything once the server was stopped from the dashboard. */
+function ServerStopped({ startCommand, runKeepsGoing }: { startCommand: string; runKeepsGoing: boolean }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-surface-2 p-6" role="alertdialog" aria-labelledby="pwm-stopped">
+      <div className="w-full max-w-2xl rounded-xl border border-line bg-surface p-6 shadow-sm">
+        <div className="flex items-center gap-2">
+          <Power size={18} className="text-ink-2" />
+          <h2 id="pwm-stopped" className="text-lg font-semibold">
+            Dashboard server stopped
+          </h2>
+        </div>
+        <p className="mt-2 text-sm text-ink-2">
+          {runKeepsGoing
+            ? 'The test run that was in progress keeps running. Start the server again to follow it; '
+            : 'Your runs, settings and sign-offs are kept. '}
+          To start it again, run this in a terminal, then reload this page:
+        </p>
+        <div className="mt-3 flex items-start gap-2">
+          <pre className="flex-1 overflow-x-auto rounded-md bg-surface-2 px-3 py-2 font-mono text-xs whitespace-pre-wrap break-all text-ink">{startCommand}</pre>
+          <CopyButton text={startCommand} />
+        </div>
+        <div className="mt-4 flex justify-end">
+          <Button onClick={() => window.location.reload()}>Reload</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The few seconds after opening the dashboard, waiting for a run to start. */
+function Waiting({ seconds, hasRuns, onSkip }: { seconds: number; hasRuns: boolean; onSkip: () => void }) {
+  return (
+    <div className="mx-auto mt-16 max-w-lg rounded-xl border border-line bg-surface p-6 text-center" role="status" aria-live="polite">
+      <LoaderCircle size={22} className="mx-auto animate-spin text-ink-2" />
+      <p className="mt-3 text-sm font-medium">No active Playwright test execution detected.</p>
+      <p className="mt-1 text-sm text-ink-2">Checking for a new test run…</p>
+      <p className="mt-4 font-mono text-3xl font-semibold tabular-nums">{seconds}</p>
+      <p className="mt-1 text-xs text-ink-2">
+        {hasRuns ? `Showing the most recent report in ${seconds} s.` : `No runs recorded yet; the Run Tests options follow in ${seconds} s.`}
+      </p>
+      <div className="mt-4">
+        <Button onClick={onSkip}>{hasRuns ? 'Show the latest report now' : 'Continue now'}</Button>
+      </div>
+    </div>
+  );
+}
+
+/** Says whether the page shows a run as it happens or a stored report. */
+function ModeBanner({
+  live,
+  startedAt,
+  outcome,
+  otherRunLive,
+  onWatchLive,
+}: {
+  live: boolean;
+  startedAt?: number;
+  outcome?: string;
+  otherRunLive: boolean;
+  onWatchLive: () => void;
+}) {
+  if (live) {
+    return (
+      <div className="flex items-center gap-2 border-b border-line px-5 py-2 text-sm" style={{ background: 'color-mix(in srgb, var(--st-running) 10%, transparent)' }}>
+        <span className="pulse size-2 rounded-full" style={{ background: 'var(--st-running)' }} />
+        <strong className="font-semibold">Live monitoring</strong>
+        <span className="text-ink-2">Results update as the tests run.</span>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface-2 px-5 py-2 text-sm">
+      <ReportIcon size={15} className="text-ink-2" />
+      <strong className="font-semibold">Report</strong>
+      <span className="text-ink-2">
+        Execution of {startedAt ? formatDateTime(startedAt) : '–'}
+        {outcome ? ` · ${outcome}` : ''}. Not live: this is a recorded run.
+      </span>
+      {otherRunLive && (
+        <button onClick={onWatchLive} className="ml-auto inline-flex items-center gap-1.5 text-sm font-medium text-accent-ink hover:underline">
+          <span className="pulse size-2 rounded-full" style={{ background: 'var(--st-running)' }} /> A run is in progress: watch it live
+        </button>
+      )}
+    </div>
   );
 }

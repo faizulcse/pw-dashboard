@@ -11,15 +11,31 @@ without editing the project's config and runs on `127.0.0.1:4400`.
 ## Start it
 
 ```bash
-node plugins/pw-monitor/scripts/pw-monitor.mjs start --project /path/to/your/playwright/project
-# dashboard: http://127.0.0.1:4400
-node plugins/pw-monitor/scripts/pw-monitor.mjs status
-node plugins/pw-monitor/scripts/pw-monitor.mjs stop
+node /path/to/qa-tools/plugins/pw-monitor/scripts/pw-monitor.mjs start   # from any folder
+node /path/to/qa-tools/plugins/pw-monitor/scripts/pw-monitor.mjs status
+node /path/to/qa-tools/plugins/pw-monitor/scripts/pw-monitor.mjs stop
 ```
 
-`--project` is the folder holding `playwright.config.*` (default: the
-current folder); `--config <file>` picks another config in it, `--port`
-another port. To work on another project later, change the folder on the
+`start` opens the dashboard (http://127.0.0.1:4400) in your default browser
+(`--no-open` or `PW_MONITOR_NO_OPEN=1` to skip). Which project it opens:
+`--project <folder>` if given; else the current folder when it holds a
+`playwright.config.*`; else the project you used last. The very first
+time, with none of these, the dashboard asks you to choose the project
+folder (type it or browse) and remembers it. `--config <file>` picks
+another config in the folder, `--port` another port.
+
+When the dashboard opens and no run is in progress, it waits 5 seconds
+("Checking for a new test run…") for one to start, then shows the most
+recent run as a **Report** (a banner says it is a recorded run, not live).
+A run in progress is shown under **Live monitoring**. A project without
+runs shows **Run tests…**: choose files, browsers (projects), tags, the
+environment, headed / headless, workers and retries; the dashboard
+switches to live monitoring when the run starts. Only runs started from
+the dashboard are seen live: `npx playwright test` in a terminal does not
+report to it. **Stop server** (bottom of the sidebar) stops the dashboard
+and shows the command to start it again; a run in progress keeps going.
+
+To work on another project later, change the folder on the
 Configuration page: type a path, pick a recent project, or browse folders
 in your home folder (folders with a Playwright config are marked). When the
 folder has several configs (e.g. `playwright.ci.config.ts`), choose one.

@@ -4,6 +4,18 @@
 
 ### Added
 
+- `start` works from any folder without `--project`: it opens the current
+  folder when it holds a Playwright config, else the project used last;
+  the first time, the dashboard shows a project picker and remembers the
+  choice. `start` opens the dashboard in the default browser (`--no-open`
+  to skip).
+- On opening, with no run in progress, a 5-second "Checking for a new test
+  run…" countdown, then the most recent run's final results. Banners tell
+  **Live monitoring** from a recorded **Report**, with a link to a run in
+  progress. A project without runs shows "No test execution history
+  found" with **Run tests…**.
+- **Stop server** in the sidebar stops the dashboard server after a
+  confirmation and shows the command to start it again.
 - Server (`dist/server.cjs`, Express) on 127.0.0.1:4400 and a launcher
   (`scripts/pw-monitor.mjs start|stop|status`). Discovers projects, files,
   tags and tests with `playwright test --list`; stores each run in its own

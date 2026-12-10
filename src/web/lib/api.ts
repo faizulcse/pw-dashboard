@@ -1,14 +1,4 @@
-import type {
-  Discovery,
-  EnvironmentInfo,
-  FolderListing,
-  OpenProjectRequest,
-  RecentProject,
-  RunListItem,
-  RunMeta,
-  RunRequest,
-  ServerStatus,
-} from '../../shared/api';
+import type { Discovery, EnvironmentInfo, FolderListing, NoProjectStatus, OpenProjectRequest, RecentProject, RunListItem, RunMeta, RunRequest, ServerStatus } from '../../shared/api';
 import type { MonitorEvent } from '../../shared/events';
 import type { Decision, SignoffProfile, SignoffRecord } from '../../shared/signoff';
 
@@ -106,6 +96,11 @@ export async function openProject(request: OpenProjectRequest): Promise<ServerSt
 
 /* ---------- go-live sign-off ---------- */
 
+/** Status, or { noProject } before a project was chosen. */
+export async function getServerState(): Promise<ServerStatus | NoProjectStatus> {
+  return json<ServerStatus | NoProjectStatus>(await fetch('/api/status'));
+}
+
 export async function getStatus(): Promise<ServerStatus> {
   return json<ServerStatus>(await fetch('/api/status'));
 }
@@ -155,4 +150,9 @@ export async function downloadSignoffPdf(runId: string): Promise<void> {
 /** The printable report of a run; `print` opens the browser's print dialog. */
 export function printUrl(runId: string, print = false): string {
   return `./${print ? '?print=1' : ''}#/print/${encodeURIComponent(runId)}`;
+}
+
+/** Stops the dashboard server; returns how to start it again. */
+export async function stopServer(): Promise<{ startCommand: string; runKeepsGoing: boolean }> {
+  return json<{ startCommand: string; runKeepsGoing: boolean }>(await post('/api/server/stop', {}));
 }

@@ -22,6 +22,7 @@ const MAX_ENTRIES = 500;
 const SKIP_DIRS = new Set(['node_modules', 'Library', 'Applications', 'test-results', 'playwright-report', 'dist', 'build']);
 
 export class Workspace extends EventEmitter<RunManagerEvents> {
+  /** Unset until a project is opened (first start without a saved project). */
   manager!: RunManager;
   discovery?: Discovery;
   private discovering: Promise<Discovery> | null = null;
@@ -40,8 +41,29 @@ export class Workspace extends EventEmitter<RunManagerEvents> {
     this.setMaxListeners(200);
   }
 
+  /** A project is open. */
+  get ready(): boolean {
+    return !!this.manager;
+  }
+
   get project(): Project {
+    if (!this.manager) throw new ProjectError('no project is open yet');
     return this.manager.project;
+  }
+
+  /**
+   * Opens the most recently used project that still opens. Returns it, or
+   * undefined when there is none (the dashboard then asks for one).
+   */
+  openLast(): Project | undefined {
+    for (const p of this.recent()) {
+      try {
+        return this.open(p.dir, path.basename(p.configFile));
+      } catch (e) {
+        console.error(`[pw-monitor] could not reopen ${p.dir}: ${(e as Error).message}`);
+      }
+    }
+    return undefined;
   }
 
   /** Opens a project. Throws ProjectError (bad folder) or ConflictError (run in progress). */
