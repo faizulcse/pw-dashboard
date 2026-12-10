@@ -696,14 +696,38 @@ function ModeBanner({
       </div>
     );
   }
+  // The run's result colour, so a recorded run reads at a glance (and never looks like the blue live banner).
+  const tone = !outcome
+    ? 'var(--st-skipped)'
+    : outcome === 'passed'
+      ? 'var(--st-passed)'
+      : ['failed', 'timed out', 'crashed'].includes(outcome)
+        ? 'var(--st-failed)'
+        : outcome === 'running'
+          ? 'var(--st-running)'
+          : 'var(--st-interrupted)';
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-line bg-surface-2 px-5 py-2 text-sm">
-      <ReportIcon size={15} className="text-ink-2" />
-      <strong className="font-semibold">Report</strong>
-      <span className="text-ink-2">
-        Execution of {startedAt ? formatDateTime(startedAt) : '–'}
-        {outcome ? ` · ${outcome}` : ''}. Not live: this is a recorded run.
+    <div
+      role="status"
+      className="flex flex-wrap items-center gap-2.5 border-b border-l-4 border-b-line px-5 py-2.5 text-sm"
+      style={{ borderLeftColor: tone, background: `color-mix(in srgb, ${tone} 9%, var(--surface))` }}
+    >
+      <span className="inline-flex items-center gap-1.5 rounded-md bg-ink px-2 py-0.5 text-xs font-semibold tracking-wide text-surface uppercase">
+        <ReportIcon size={13} /> Report
       </span>
+      <span>
+        Execution of <strong className="font-semibold">{startedAt ? formatDateTime(startedAt) : '–'}</strong>
+      </span>
+      {outcome && (
+        <span
+          className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold"
+          style={{ color: tone, background: `color-mix(in srgb, ${tone} 16%, transparent)` }}
+        >
+          <span className="size-1.5 rounded-full" style={{ background: tone }} />
+          {outcome}
+        </span>
+      )}
+      <span className="text-ink-2">Not live: this is a recorded run.</span>
       {otherRunLive && (
         <button onClick={onWatchLive} className="ml-auto inline-flex items-center gap-1.5 text-sm font-medium text-accent-ink hover:underline">
           <span className="pulse size-2 rounded-full" style={{ background: 'var(--st-running)' }} /> A run is in progress: watch it live
