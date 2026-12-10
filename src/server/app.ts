@@ -52,6 +52,8 @@ export interface AppOptions {
   startCommand: () => string;
   /** Stops the server (not a run in progress). */
   shutdown: () => void;
+  /** Starts a new server process in place of this one. */
+  restart: () => void;
 }
 
 function failingTestIds(events: MonitorEvent[]): string[] {
@@ -79,7 +81,7 @@ export function createApp(opts: AppOptions): express.Express {
   app.use(express.json({ limit: '256kb' }));
 
   // Before a project is chosen only these work; the dashboard shows the project picker.
-  const withoutProject = new Set(['/api/status', '/api/projects/recent', '/api/folders', '/api/project', '/api/server/stop']);
+  const withoutProject = new Set(['/api/status', '/api/projects/recent', '/api/folders', '/api/project', '/api/server/stop', '/api/server/restart', '/api/server']);
   app.use('/api', (req: Request, res: Response, next: NextFunction) => {
     if (ws.ready || withoutProject.has(req.baseUrl + req.path)) return next();
     res.status(409).json({ error: 'choose a project first', noProject: true });
@@ -103,6 +105,16 @@ export function createApp(opts: AppOptions): express.Express {
     res.json({ startCommand: opts.startCommand(), runKeepsGoing: running });
     res.on('finish', () => setTimeout(opts.shutdown, 100));
   });
+
+  // Restarts the server in place (same port, current project). A run in
+  // progress keeps going and the new server re-attaches to it.
+  app.post('/api/server/restart', (_req, res) => {
+    res.json({ pid: process.pid, startCommand: opts.startCommand() });
+    res.on('finish', () => setTimeout(opts.restart, 100));
+  });
+
+  /** Which server process answers (the page waits for a new one after a restart). */
+  app.get('/api/server', (_req, res) => void res.json({ pid: process.pid, startedAt: Math.round(Date.now() - process.uptime() * 1000) }));
 
   // Playwright browsers on this machine; left-over ones of this project's runs can be closed.
   app.get('/api/browsers', async (_req, res) => {

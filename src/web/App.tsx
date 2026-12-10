@@ -11,6 +11,7 @@ import {
   Moon,
   Pause,
   Power,
+  RotateCw,
   Play,
   RotateCcw,
   Settings as SettingsIcon,
@@ -26,7 +27,18 @@ import { SignoffDialog } from './components/Signoff';
 import { ExecutionButtons, RunDialog, StopDialog } from './components/RunControls';
 import { TestDetail } from './components/TestDetail';
 import { Button, CopyButton, Dialog, Empty, PhaseBadge, Segmented, Select } from './components/ui';
-import { ApiError, closeBrowsers, getDiscovery, getRun, refreshDiscovery, startRun, stopRun, stopServer } from './lib/api';
+import {
+  ApiError,
+  closeBrowsers,
+  getDiscovery,
+  getRun,
+  refreshDiscovery,
+  restartServer,
+  serverProcess,
+  startRun,
+  stopRun,
+  stopServer,
+} from './lib/api';
 import { ControlContext, type Control } from './lib/control';
 import { cn, formatDateTime } from './lib/format';
 import { useApplyTheme, useBrowsers, useHistory, useReplayedRun, useRunList, useServer, useSettings, useTicker } from './lib/hooks';
@@ -83,6 +95,24 @@ export function App() {
   const [signoffOpen, setSignoffOpen] = useState(false);
   const [stopServerOpen, setStopServerOpen] = useState(false);
   const [serverStopped, setServerStopped] = useState<{ startCommand: string; runKeepsGoing: boolean }>();
+  const [restarting, setRestarting] = useState<{ oldPid: number; startCommand: string }>();
+  const restart = useCallback(async () => {
+    try {
+      const r = await restartServer();
+      setRestarting({ oldPid: r.pid, startCommand: r.startCommand });
+    } catch (e) {
+      // A server started before Restart existed cannot restart itself.
+      setToast(
+        e instanceof ApiError && e.status === 404
+          ? 'This server was started from an older build and cannot restart itself. Restart it once from a terminal:\n' +
+              'node <qa-tools>/plugins/pw-monitor/scripts/pw-monitor.mjs stop\n' +
+              'node <qa-tools>/plugins/pw-monitor/scripts/pw-monitor.mjs start'
+          : e instanceof Error
+            ? e.message
+            : String(e),
+      );
+    }
+  }, []);
   const [runDialog, setRunDialog] = useState<{ open: boolean; prefill?: RunRequest }>({ open: false });
   const [viewedMeta, setViewedMeta] = useState<RunMeta>();
   // Opened without a run in the address (as the launcher does): wait a few
@@ -328,13 +358,23 @@ export function App() {
               {connectionLabel}
             </div>
             {server.status && <div>Playwright {server.status.project.playwrightVersion}</div>}
-            <button
-              onClick={() => setStopServerOpen(true)}
-              disabled={server.connection !== 'open'}
-              className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-line px-2 py-1 text-[11px] font-medium text-ink-2 hover:text-ink disabled:opacity-45"
-            >
-              <Power size={12} /> Stop server
-            </button>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <button
+                onClick={() => void restart()}
+                disabled={server.connection !== 'open' || !!restarting}
+                title="Restart the dashboard server (a run in progress keeps going)"
+                className="inline-flex items-center gap-1.5 rounded-md border border-line px-2 py-1 text-[11px] font-medium text-ink-2 hover:text-ink disabled:opacity-45"
+              >
+                <RotateCw size={12} /> Restart
+              </button>
+              <button
+                onClick={() => setStopServerOpen(true)}
+                disabled={server.connection !== 'open'}
+                className="inline-flex items-center gap-1.5 rounded-md border border-line px-2 py-1 text-[11px] font-medium text-ink-2 hover:text-ink disabled:opacity-45"
+              >
+                <Power size={12} /> Stop server
+              </button>
+            </div>
           </div>
         </aside>
 
@@ -574,6 +614,7 @@ export function App() {
           )}
         </Dialog>
         {serverStopped && <ServerStopped {...serverStopped} />}
+        {restarting && <Restarting {...restarting} />}
         <RunDialog open={runDialog.open} prefill={runDialog.prefill} settings={settings} onClose={() => setRunDialog({ open: false })} />
       </div>
     </ControlContext.Provider>
@@ -663,6 +704,52 @@ function ModeBanner({
           <span className="pulse size-2 rounded-full" style={{ background: 'var(--st-running)' }} /> A run is in progress: watch it live
         </button>
       )}
+    </div>
+  );
+}
+
+/** Waits for the restarted server (a new pid answering), then reloads the page. */
+function Restarting({ oldPid, startCommand }: { oldPid: number; startCommand: string }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const until = Date.now() + 30_000;
+    let t: ReturnType<typeof setTimeout>;
+    const check = async () => {
+      const p = await serverProcess();
+      if (p && p.pid !== oldPid) return window.location.reload();
+      if (Date.now() > until) return setFailed(true);
+      t = setTimeout(() => void check(), 500);
+    };
+    t = setTimeout(() => void check(), 600);
+    return () => clearTimeout(t);
+  }, [oldPid]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-surface-2/90 p-6" role="alertdialog" aria-labelledby="pwm-restarting">
+      <div className="w-full max-w-2xl rounded-xl border border-line bg-surface p-6 shadow-sm">
+        <div className="flex items-center gap-2">
+          {failed ? <TriangleAlert size={18} style={{ color: 'var(--st-failed)' }} /> : <LoaderCircle size={18} className="animate-spin text-ink-2" />}
+          <h2 id="pwm-restarting" className="text-lg font-semibold">
+            {failed ? 'The server did not come back' : 'Restarting the dashboard server…'}
+          </h2>
+        </div>
+        {failed ? (
+          <>
+            <p className="mt-2 text-sm text-ink-2">
+              No new server answered within 30 seconds. Its log is in the pw-monitor data folder (server-&lt;port&gt;.log). Start it
+              from a terminal:
+            </p>
+            <div className="mt-3 flex items-start gap-2">
+              <pre className="flex-1 overflow-x-auto rounded-md bg-surface-2 px-3 py-2 font-mono text-xs whitespace-pre-wrap break-all text-ink">{startCommand}</pre>
+              <CopyButton text={startCommand} />
+            </div>
+            <div className="mt-4 flex justify-end">
+              <Button onClick={() => window.location.reload()}>Reload</Button>
+            </div>
+          </>
+        ) : (
+          <p className="mt-2 text-sm text-ink-2">The page reloads as soon as the new server answers.</p>
+        )}
+      </div>
     </div>
   );
 }

@@ -166,3 +166,18 @@ export async function listBrowsers(): Promise<BrowserSession[]> {
 export async function closeBrowsers(browsers: { pid: number; started: string }[]): Promise<number[]> {
   return (await json<{ closed: number[] }>(await post('/api/browsers/close', { browsers }))).closed;
 }
+
+/** Restarts the dashboard server; returns the old server's pid. */
+export async function restartServer(): Promise<{ pid: number; startCommand: string }> {
+  return json<{ pid: number; startCommand: string }>(await post('/api/server/restart', {}));
+}
+
+/** The server process that answers, or null while none does. */
+export async function serverProcess(): Promise<{ pid: number; startedAt: number } | null> {
+  try {
+    const res = await fetch('/api/server', { cache: 'no-store', signal: AbortSignal.timeout(1500) });
+    return res.ok ? ((await res.json()) as { pid: number; startedAt: number }) : null;
+  } catch {
+    return null;
+  }
+}

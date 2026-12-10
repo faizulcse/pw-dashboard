@@ -39,8 +39,11 @@ open after it ended (a broken teardown, a killed worker) is marked "left
 over"; a banner says so on every page, and **Close** ends it (and its
 helper processes). Browsers not opened by the dashboard's runs
 (playwright-cli, MCP, a terminal run) are only listed, never closed.
-**Stop server** (bottom of the sidebar) stops the dashboard
-and shows the command to start it again; a run in progress keeps going.
+**Restart** (bottom left of the sidebar) starts the server again on the
+same port with the current project and any newer build, and reloads the
+page. **Stop server** (next to it) asks first, then stops the dashboard and
+shows the command to start it again. A run in progress keeps going either
+way and is picked up again.
 
 To work on another project later, change the folder on the
 Configuration page: type a path, pick a recent project, or browse folders

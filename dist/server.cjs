@@ -24589,6 +24589,7 @@ var require_express2 = __commonJS({
 });
 
 // src/server/index.ts
+var import_node_child_process4 = require("node:child_process");
 var import_node_fs12 = __toESM(require("node:fs"), 1);
 var import_node_path10 = __toESM(require("node:path"), 1);
 
@@ -26255,7 +26256,7 @@ function createApp(opts) {
     next();
   });
   app.use(import_express.default.json({ limit: "256kb" }));
-  const withoutProject = /* @__PURE__ */ new Set(["/api/status", "/api/projects/recent", "/api/folders", "/api/project", "/api/server/stop"]);
+  const withoutProject = /* @__PURE__ */ new Set(["/api/status", "/api/projects/recent", "/api/folders", "/api/project", "/api/server/stop", "/api/server/restart", "/api/server"]);
   app.use("/api", (req, res, next) => {
     if (ws.ready || withoutProject.has(req.baseUrl + req.path)) return next();
     res.status(409).json({ error: "choose a project first", noProject: true });
@@ -26274,6 +26275,11 @@ function createApp(opts) {
     res.json({ startCommand: opts.startCommand(), runKeepsGoing: running });
     res.on("finish", () => setTimeout(opts.shutdown, 100));
   });
+  app.post("/api/server/restart", (_req, res) => {
+    res.json({ pid: process.pid, startCommand: opts.startCommand() });
+    res.on("finish", () => setTimeout(opts.restart, 100));
+  });
+  app.get("/api/server", (_req, res) => void res.json({ pid: process.pid, startedAt: Math.round(Date.now() - process.uptime() * 1e3) }));
   app.get("/api/browsers", async (_req, res) => {
     res.json(await ws.manager.browsers.list(ws.manager.activeRun()));
   });
@@ -26534,21 +26540,57 @@ function main() {
     ...workspace.ready ? ["--project", quote(workspace.project.dir)] : [],
     ...port !== 4400 ? ["--port", String(port)] : []
   ].join(" ");
+  const pidFile = import_node_path10.default.join(dataRoot, `server-${port}.pid`);
+  const ownsPidFile = () => {
+    try {
+      return import_node_fs12.default.readFileSync(pidFile, "utf8").trim() === String(process.pid);
+    } catch {
+      return false;
+    }
+  };
+  const stopListening = () => {
+    server.close();
+    server.closeAllConnections?.();
+  };
   let stopping = false;
   const shutdown = () => {
     if (stopping) return;
     stopping = true;
-    const pidFile = import_node_path10.default.join(dataRoot, `server-${port}.pid`);
-    try {
-      if (import_node_fs12.default.readFileSync(pidFile, "utf8").trim() === String(process.pid)) import_node_fs12.default.rmSync(pidFile, { force: true });
-    } catch {
-    }
+    if (ownsPidFile()) import_node_fs12.default.rmSync(pidFile, { force: true });
     console.log("[pw-monitor] server stopped");
-    server.close();
-    server.closeAllConnections?.();
+    stopListening();
     process.exit(0);
   };
-  const app = createApp({ workspace, webDir, port, startCommand, shutdown });
+  const restart = () => {
+    if (stopping) return;
+    stopping = true;
+    const next = [import_node_path10.default.join(here, "server.cjs"), "--port", String(port), "--data-dir", dataRoot];
+    if (workspace.ready) next.push("--project", workspace.project.dir, "--config", import_node_path10.default.basename(workspace.project.configFile));
+    stopListening();
+    let out = "ignore";
+    try {
+      import_node_fs12.default.mkdirSync(dataRoot, { recursive: true });
+      out = import_node_fs12.default.openSync(import_node_path10.default.join(dataRoot, `server-${port}.log`), "a");
+    } catch {
+    }
+    const child = (0, import_node_child_process4.spawn)(process.execPath, next, {
+      cwd: process.cwd(),
+      detached: true,
+      stdio: ["ignore", out, out],
+      shell: false,
+      env: { ...process.env, PW_MONITOR_RESTARTED: "1" }
+    });
+    child.unref();
+    if (child.pid && (ownsPidFile() || !import_node_fs12.default.existsSync(pidFile))) {
+      try {
+        import_node_fs12.default.writeFileSync(pidFile, String(child.pid));
+      } catch {
+      }
+    }
+    console.log(`[pw-monitor] restarting: new server pid ${child.pid}`);
+    process.exit(0);
+  };
+  const app = createApp({ workspace, webDir, port, startCommand, shutdown, restart });
   const server = app.listen(port, "127.0.0.1", () => {
     if (workspace.ready) {
       const project = workspace.project;
@@ -26557,7 +26599,12 @@ function main() {
     console.log(`[pw-monitor] dashboard: http://127.0.0.1:${port}`);
     console.log(`[pw-monitor] data folder: ${dataRoot}`);
   });
+  let portTries = process.env.PW_MONITOR_RESTARTED === "1" ? 40 : 0;
   server.on("error", (e) => {
+    if (e.code === "EADDRINUSE" && portTries-- > 0) {
+      setTimeout(() => server.listen(port, "127.0.0.1"), 250);
+      return;
+    }
     console.error(e.code === "EADDRINUSE" ? `[pw-monitor] port ${port} is in use (pass --port)` : `[pw-monitor] ${e.message}`);
     process.exit(1);
   });

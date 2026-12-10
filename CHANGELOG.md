@@ -4,6 +4,10 @@
 
 ### Added
 
+- Restart button at the bottom left of the sidebar: a new server process starts on the same
+  port with the current project and the build on disk, the page reloads
+  when it answers (or shows the start command after 30 s). A run in
+  progress keeps going and is re-attached.
 - Browser sessions on Live Execution: the Playwright browsers running on
   this computer, with an icon per browser, headless / headed, start time
   and the run that opened them. The runner records the browsers its runs
