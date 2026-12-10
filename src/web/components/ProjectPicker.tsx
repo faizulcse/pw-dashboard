@@ -1,10 +1,11 @@
-import { ArrowUp, Check, Folder, FolderOpen, FolderSearch, House, LoaderCircle } from 'lucide-react';
+import { ArrowUp, Check, Folder, FolderOpen, FolderSearch, GitFork, House, LoaderCircle } from 'lucide-react';
 import { useContext, useEffect, useState } from 'react';
 import type { FolderListing, RecentProject } from '../../shared/api';
 import { getRecentProjects, listFolder, openProject } from '../lib/api';
 import { ControlContext } from '../lib/control';
 import { cn } from '../lib/format';
-import { Badge, Button, Card, CardHeader, Input } from './ui';
+import { GitHubProject } from './GitHubProject';
+import { Badge, Button, Card, CardHeader, Input, Segmented } from './ui';
 
 /**
  * The project folder the dashboard works on: type a path, pick a recent
@@ -24,6 +25,7 @@ export function ProjectPicker({ onOpened }: { onOpened?: () => void } = {}) {
   const [browseError, setBrowseError] = useState<string>();
   const [error, setError] = useState<string>();
   const [opening, setOpening] = useState(false);
+  const [source, setSource] = useState<'local' | 'github'>('local');
 
   // Follow the current project (also after another tab switched it).
   useEffect(() => {
@@ -95,127 +97,145 @@ export function ProjectPicker({ onOpened }: { onOpened?: () => void } = {}) {
         title="Project"
         subtitle="The Playwright project the dashboard runs. Its runs and history are kept separately per project."
       />
-      <div className="space-y-3 px-4 pb-4">
-        <form
-          className="space-y-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void open(dir.trim(), configs.length > 1 ? chosenConfig : undefined);
-          }}
-        >
-          <div>
-            <label htmlFor="pwm-project-dir" className="mb-1.5 block text-xs font-medium text-ink-2">
-              Project folder (holds playwright.config.*)
-            </label>
-            <div className="flex flex-wrap gap-2">
-              <Input
-                id="pwm-project-dir"
-                list="pwm-recent-projects"
-                value={dir}
-                onChange={(e) => setDir(e.target.value)}
-                placeholder="/path/to/your/playwright/project"
-                spellCheck={false}
-                autoComplete="off"
-                className="min-w-0 flex-1 font-mono"
-              />
-              <datalist id="pwm-recent-projects">
-                {recent.map((r) => (
-                  <option key={r.dir} value={r.dir}>
-                    {r.name}
-                  </option>
-                ))}
-              </datalist>
-              <Button
-                type="button"
-                onClick={() => {
-                  const next = !browsing;
-                  setBrowsing(next);
-                  if (next) browse(dir.trim() || undefined);
-                }}
-                aria-expanded={browsing}
-              >
-                <FolderSearch size={14} /> Browse…
-              </Button>
-              <Button type="submit" variant="default" disabled={!dir.trim() || unchanged || opening || !!blocked} title={blocked}>
-                {opening ? <LoaderCircle size={14} className="animate-spin" /> : <FolderOpen size={14} />} Open project
-              </Button>
-            </div>
-          </div>
-
-          {configs.length > 1 && (
-            <label className="block">
-              <span className="mb-1.5 block text-xs font-medium text-ink-2">Config file</span>
-              <select
-                value={chosenConfig}
-                onChange={(e) => setConfig(e.target.value)}
-                className="h-8 rounded-md border border-line bg-surface px-2 font-mono text-sm text-ink"
-              >
-                {configs.map((f) => (
-                  <option key={f} value={f}>
-                    {f}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </form>
-
-        {(error || blocked) && (
-          <p role="alert" className="text-xs" style={{ color: error ? 'var(--st-failed)' : undefined }}>
-            {error ?? blocked}
-          </p>
-        )}
-
-        {browsing && (
-          <FolderBrowser
-            listing={listing}
-            error={browseError}
-            onNavigate={browse}
-            onPick={(path) => {
-              setDir(path);
-              void open(path, undefined);
-            }}
-            disabled={!!blocked || opening}
-          />
-        )}
-
-        {project && (
-          <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1.5 border-t border-line pt-3 text-sm">
-            <dt className="text-ink-2">Current project</dt>
-            <dd className="font-medium text-ink">{project.name}</dd>
-            <dt className="text-ink-2">Folder</dt>
-            <dd className="font-mono text-xs break-all text-ink">{project.dir}</dd>
-            <dt className="text-ink-2">Config</dt>
-            <dd className="font-mono text-xs text-ink">{currentConfig}</dd>
-            <dt className="text-ink-2">Playwright</dt>
-            <dd className="text-ink">{project.playwrightVersion}</dd>
-          </dl>
-        )}
-
-        {recent.filter((r) => r.dir !== project?.dir).length > 0 && (
-          <div className="border-t border-line pt-3">
-            <div className="mb-1.5 text-xs font-medium text-ink-2">Recent projects</div>
-            <ul className="flex flex-wrap gap-1.5">
-              {recent
-                .filter((r) => r.dir !== project?.dir)
-                .slice(0, 8)
-                .map((r) => (
-                  <li key={r.dir}>
-                    <button
-                      type="button"
-                      disabled={!!blocked || opening}
-                      onClick={() => void open(r.dir, r.configFile.split('/').pop())}
-                      title={r.dir}
-                      className="rounded-md border border-line px-2 py-1 text-xs text-ink-2 hover:text-ink disabled:opacity-50"
-                    >
-                      {r.name}
-                    </button>
-                  </li>
-                ))}
-            </ul>
-          </div>
-        )}
+      <div className="px-4 pb-3">
+        <Segmented<'local' | 'github'>
+          label="Where the project is"
+          value={source}
+          onChange={setSource}
+          options={[
+            { value: 'local', label: 'Local folder' },
+            { value: 'github', label: 'GitHub repository' },
+          ]}
+        />
       </div>
+      {source === 'github' ? (
+        <div className="px-4 pb-4">
+          <GitHubProject onOpened={onOpened} blocked={blocked} />
+        </div>
+      ) : (
+        <div className="space-y-3 px-4 pb-4">
+          <form
+            className="space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void open(dir.trim(), configs.length > 1 ? chosenConfig : undefined);
+            }}
+          >
+            <div>
+              <label htmlFor="pwm-project-dir" className="mb-1.5 block text-xs font-medium text-ink-2">
+                Project folder (holds playwright.config.*)
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <Input
+                  id="pwm-project-dir"
+                  list="pwm-recent-projects"
+                  value={dir}
+                  onChange={(e) => setDir(e.target.value)}
+                  placeholder="/path/to/your/playwright/project"
+                  spellCheck={false}
+                  autoComplete="off"
+                  className="min-w-0 flex-1 font-mono"
+                />
+                <datalist id="pwm-recent-projects">
+                  {recent.map((r) => (
+                    <option key={r.dir} value={r.dir}>
+                      {r.name}
+                    </option>
+                  ))}
+                </datalist>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    const next = !browsing;
+                    setBrowsing(next);
+                    if (next) browse(dir.trim() || undefined);
+                  }}
+                  aria-expanded={browsing}
+                >
+                  <FolderSearch size={14} /> Browse…
+                </Button>
+                <Button type="submit" variant="default" disabled={!dir.trim() || unchanged || opening || !!blocked} title={blocked}>
+                  {opening ? <LoaderCircle size={14} className="animate-spin" /> : <FolderOpen size={14} />} Open project
+                </Button>
+              </div>
+            </div>
+
+            {configs.length > 1 && (
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-medium text-ink-2">Config file</span>
+                <select
+                  value={chosenConfig}
+                  onChange={(e) => setConfig(e.target.value)}
+                  className="h-8 rounded-md border border-line bg-surface px-2 font-mono text-sm text-ink"
+                >
+                  {configs.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </form>
+
+          {(error || blocked) && (
+            <p role="alert" className="text-xs" style={{ color: error ? 'var(--st-failed)' : undefined }}>
+              {error ?? blocked}
+            </p>
+          )}
+
+          {browsing && (
+            <FolderBrowser
+              listing={listing}
+              error={browseError}
+              onNavigate={browse}
+              onPick={(path) => {
+                setDir(path);
+                void open(path, undefined);
+              }}
+              disabled={!!blocked || opening}
+            />
+          )}
+
+          {project && (
+            <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1.5 border-t border-line pt-3 text-sm">
+              <dt className="text-ink-2">Current project</dt>
+              <dd className="font-medium text-ink">{project.name}</dd>
+              <dt className="text-ink-2">Folder</dt>
+              <dd className="font-mono text-xs break-all text-ink">{project.dir}</dd>
+              <dt className="text-ink-2">Config</dt>
+              <dd className="font-mono text-xs text-ink">{currentConfig}</dd>
+              <dt className="text-ink-2">Playwright</dt>
+              <dd className="text-ink">{project.playwrightVersion}</dd>
+            </dl>
+          )}
+
+          {recent.filter((r) => r.dir !== project?.dir).length > 0 && (
+            <div className="border-t border-line pt-3">
+              <div className="mb-1.5 text-xs font-medium text-ink-2">Recent projects</div>
+              <ul className="flex flex-wrap gap-1.5">
+                {recent
+                  .filter((r) => r.dir !== project?.dir)
+                  .slice(0, 8)
+                  .map((r) => (
+                    <li key={r.dir}>
+                      <button
+                        type="button"
+                        disabled={!!blocked || opening}
+                        onClick={() => void open(r.dir, r.configFile.split('/').pop())}
+                        title={r.remote ? `${r.dir}\nGitHub: ${r.remote.owner}/${r.remote.repo} (${r.remote.branch})` : r.dir}
+                        className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-xs text-ink-2 hover:text-ink disabled:opacity-50"
+                      >
+                        {r.remote && <GitFork size={11} aria-label="from GitHub" />}
+                        {r.name}
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
     </Card>
   );
 }

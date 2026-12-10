@@ -170,6 +170,80 @@ export interface RecentProject {
   configFile: string;
   name: string;
   lastUsed: number;
+  /** Set when the project is inside a repository cloned from GitHub here. */
+  remote?: RemoteRef;
+}
+
+/* ---------- GitHub projects ---------- */
+
+export interface RemoteRef {
+  owner: string;
+  repo: string;
+  branch: string;
+}
+
+/** Where the GitHub token comes from. Never the token itself. */
+export interface GitHubAuth {
+  /** keychain: a token saved in the OS keychain; gh: the GitHub CLI's login; memory: kept until restart. */
+  source: 'keychain' | 'gh' | 'memory' | null;
+  login?: string;
+  /** The GitHub CLI is installed and logged in. */
+  ghAvailable: boolean;
+  /** Where a pasted token is saved; null: memory only. */
+  keychain: 'macOS Keychain' | 'Secret Service' | null;
+  /** Default parent folder for clones. */
+  cloneRoot: string;
+}
+
+export interface RepoInfo {
+  owner: string;
+  repo: string;
+  /** From the GitHub API when it answers. */
+  private?: boolean;
+  description?: string;
+  defaultBranch: string;
+  branches: string[];
+  /** Branch list cut at 1000. */
+  moreBranches: boolean;
+  /** Suggested folder to clone into. */
+  dest: string;
+}
+
+/** A Playwright config found in a cloned repository. */
+export interface FoundConfig {
+  /** Folder of the config (what the dashboard opens). */
+  dir: string;
+  file: string;
+  /** Where its dependencies install (folder with the lockfile or package.json). */
+  installDir?: string;
+  /** The install command, as it will run. */
+  installCommand?: string;
+  /** @playwright/test is installed for it. */
+  installed: boolean;
+}
+
+/** A repository cloned from the dashboard, as it is on disk now. */
+export interface ClonedRepo extends RemoteRef {
+  dir: string;
+  clonedAt: number;
+  configs: FoundConfig[];
+  /** Where dependencies install, and with what. */
+  installDir?: string;
+  packageManager?: 'npm' | 'yarn' | 'pnpm';
+  /** @playwright/test is installed for the first config. */
+  installed: boolean;
+}
+
+export interface RemoteJob {
+  id: string;
+  kind: 'clone' | 'install';
+  state: 'running' | 'done' | 'failed' | 'cancelled';
+  /** Output so far (tail). */
+  log: string;
+  error?: string;
+  /** Clone/install result: the repository as it is now. */
+  repo?: ClonedRepo;
+  startedAt: number;
 }
 
 /** One folder in the folder picker: its sub-folders and Playwright configs. */

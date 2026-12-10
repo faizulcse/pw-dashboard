@@ -31,6 +31,7 @@ import { readEvents } from './tail';
 import { currentEnvironment } from './environment';
 import { RequestError, validateRunRequest } from './validate';
 import { PdfError, readProfile, readRecord, renderPdf, writeProfile, writeRecord } from './signoff';
+import { Remote, RemoteError } from './remote';
 import { listFolder, type Workspace } from './workspace';
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -83,7 +84,8 @@ export function createApp(opts: AppOptions): express.Express {
   // Before a project is chosen only these work; the dashboard shows the project picker.
   const withoutProject = new Set(['/api/status', '/api/projects/recent', '/api/folders', '/api/project', '/api/server/stop', '/api/server/restart', '/api/server']);
   app.use('/api', (req: Request, res: Response, next: NextFunction) => {
-    if (ws.ready || withoutProject.has(req.baseUrl + req.path)) return next();
+    const p = req.baseUrl + req.path;
+    if (ws.ready || withoutProject.has(p) || p.startsWith('/api/remote/')) return next();
     res.status(409).json({ error: 'choose a project first', noProject: true });
   });
 
@@ -105,6 +107,38 @@ export function createApp(opts: AppOptions): express.Express {
     res.json({ startCommand: opts.startCommand(), runKeepsGoing: running });
     res.on('finish', () => setTimeout(opts.shutdown, 100));
   });
+
+  // ---------- projects from GitHub ----------
+  const remote = new Remote(ws.dataRoot, ws.reporterPath);
+  const remoteRoute =
+    (fn: (req: Request) => unknown) =>
+    async (req: Request, res: Response): Promise<void> => {
+      try {
+        res.json(await fn(req));
+      } catch (e) {
+        if (e instanceof RemoteError) return void res.status(e.status).json({ error: e.message });
+        console.error(`[pw-monitor] ${(e as Error).stack}`);
+        res.status(500).json({ error: (e as Error).message });
+      }
+    };
+  app.get('/api/remote/auth', remoteRoute(() => remote.auth()));
+  app.post('/api/remote/auth/token', remoteRoute((req) => remote.connectToken((req.body as { token?: unknown })?.token)));
+  app.post('/api/remote/auth/gh', remoteRoute(() => remote.connectGh()));
+  app.post('/api/remote/auth/disconnect', remoteRoute(() => remote.disconnect()));
+  app.post('/api/remote/clone-root', remoteRoute((req) => remote.setCloneRoot((req.body as { dir?: unknown })?.dir)));
+  app.post('/api/remote/inspect', remoteRoute((req) => remote.inspect((req.body as { url?: unknown })?.url)));
+  app.post('/api/remote/clone', remoteRoute((req) => remote.clone((req.body ?? {}) as Record<string, unknown>)));
+  app.post('/api/remote/install', remoteRoute((req) => remote.install((req.body ?? {}) as Record<string, unknown>)));
+  app.get('/api/remote/clones', remoteRoute(() => remote.clones()));
+  app.get(
+    '/api/remote/jobs/:id',
+    remoteRoute((req) => {
+      const j = remote.job(String(req.params.id));
+      if (!j) throw new RemoteError('job not found', 404);
+      return j;
+    }),
+  );
+  app.post('/api/remote/jobs/:id/cancel', remoteRoute((req) => ({ cancelled: remote.cancel(String(req.params.id)) })));
 
   // Restarts the server in place (same port, current project). A run in
   // progress keeps going and the new server re-attaches to it.

@@ -16,6 +16,7 @@ import type { MonitorEvent } from '../shared/events';
 import { discover } from './discovery';
 import { CONFIG_FILE, ProjectError, resolveProject, type Project } from './project';
 import { ConflictError, RunManager, type RunManagerEvents } from './runner';
+import { remoteOf } from './remote';
 import { RunStore } from './store';
 
 const MAX_ENTRIES = 500;
@@ -34,7 +35,7 @@ export class Workspace extends EventEmitter<RunManagerEvents> {
 
   constructor(
     readonly dataRoot: string,
-    private readonly reporterPath: string,
+    readonly reporterPath: string,
   ) {
     super();
     // One listener set per open dashboard tab.
@@ -143,7 +144,7 @@ export class Workspace extends EventEmitter<RunManagerEvents> {
     for (const n of names) {
       try {
         const p = JSON.parse(fs.readFileSync(path.join(root, n, 'project.json'), 'utf8')) as RecentProject;
-        if (fs.existsSync(p.configFile)) out.push(p);
+        if (fs.existsSync(p.configFile)) out.push({ ...p, remote: remoteOf(this.dataRoot, p.dir) });
       } catch {
         // not a project folder, or an older one without project.json
       }

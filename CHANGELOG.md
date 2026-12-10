@@ -4,6 +4,17 @@
 
 ### Added
 
+- Projects from GitHub: a GitHub repository option next to Local folder
+  checks a repository URL (branches and default branch through git, so no
+  API rate limit), clones the chosen branch into a folder inside home
+  (default ~/pw-monitor-projects), finds its Playwright configs, installs
+  its dependencies and browsers only when asked (install scripts off by
+  default), and opens it. Private repositories through the GitHub CLI login
+  or a fine-grained token kept in the macOS Keychain / Secret Service; the
+  token reaches git through an environment variable and a one-off
+  credential helper, never a URL or command line, and git never prompts
+  (also not through an inherited editor askpass). Clones are listed and
+  marked in Recent projects; every failure explains itself with Retry.
 - Restart button at the bottom left of the sidebar: a new server process starts on the same
   port with the current project and the build on disk, the page reloads
   when it answers (or shows the start command after 30 s). A run in

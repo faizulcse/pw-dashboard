@@ -56,6 +56,32 @@ dashboard uses that version. Runs are stored in
 output, screenshots / videos / traces, HTML report), or under
 `PW_MONITOR_DATA_DIR`.
 
+### Projects from GitHub
+
+On the Configuration page (and the first-start screen), **GitHub repository**
+next to **Local folder** clones a project instead of picking a folder:
+
+1. Public repositories need no login. For private ones, **Use GitHub CLI
+   login** (when `gh` is logged in) or **Paste a token**: a fine-grained
+   personal access token with the repositories you need and Contents:
+   Read-only. A pasted token is saved in the macOS Keychain (Linux: the
+   Secret Service via `secret-tool`), else kept until the server restarts.
+   It is never shown again, written to a file, or put on a command line.
+2. Paste the repository URL (`https://github.com/owner/repo`, a `/tree/<branch>`
+   link, `git@github.com:owner/repo.git` or `owner/repo`) and **Check**:
+   pick the branch and the folder (default `~/pw-monitor-projects/<owner>-<repo>`;
+   a new or empty folder inside your home folder), then **Clone** (shallow).
+3. The dashboard finds the `playwright.config.*` files (4 folders deep); with
+   several, choose one. **Install dependencies** runs the project's own
+   package manager from its lockfile (install scripts off unless you untick
+   it), then `playwright install` for the browsers the config uses. Nothing
+   is installed until you click.
+4. **Open project**. Cloned repositories are listed under "Cloned from
+   GitHub", and marked in Recent projects.
+
+Errors (bad URL, no access, rejected token, rate limit, network, clone or
+install failures) say what to do and offer **Retry**.
+
 ## What works now
 
 - **Run:** Start all; Run failed (the failed tests of the run you are

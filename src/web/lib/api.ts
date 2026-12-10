@@ -1,4 +1,4 @@
-import type { BrowserSession, Discovery, EnvironmentInfo, FolderListing, NoProjectStatus, OpenProjectRequest, RecentProject, RunListItem, RunMeta, RunRequest, ServerStatus } from '../../shared/api';
+import type { BrowserSession, ClonedRepo, Discovery, EnvironmentInfo, FolderListing, GitHubAuth, NoProjectStatus, OpenProjectRequest, RecentProject, RemoteJob, RepoInfo, RunListItem, RunMeta, RunRequest, ServerStatus } from '../../shared/api';
 import type { MonitorEvent } from '../../shared/events';
 import type { Decision, SignoffProfile, SignoffRecord } from '../../shared/signoff';
 
@@ -180,4 +180,50 @@ export async function serverProcess(): Promise<{ pid: number; startedAt: number 
   } catch {
     return null;
   }
+}
+
+/* ---------- projects from GitHub ---------- */
+
+export async function getGitHubAuth(): Promise<GitHubAuth> {
+  return json<GitHubAuth>(await fetch('/api/remote/auth'));
+}
+
+export async function connectGitHubToken(token: string): Promise<GitHubAuth> {
+  return json<GitHubAuth>(await post('/api/remote/auth/token', { token }));
+}
+
+export async function connectGitHubCli(): Promise<GitHubAuth> {
+  return json<GitHubAuth>(await post('/api/remote/auth/gh', {}));
+}
+
+export async function disconnectGitHub(): Promise<GitHubAuth> {
+  return json<GitHubAuth>(await post('/api/remote/auth/disconnect', {}));
+}
+
+export async function setCloneRoot(dir: string): Promise<GitHubAuth> {
+  return json<GitHubAuth>(await post('/api/remote/clone-root', { dir }));
+}
+
+export async function inspectRepo(url: string): Promise<RepoInfo> {
+  return json<RepoInfo>(await post('/api/remote/inspect', { url }));
+}
+
+export async function cloneRepo(body: { owner: string; repo: string; branch: string; dest: string }): Promise<RemoteJob> {
+  return json<RemoteJob>(await post('/api/remote/clone', body));
+}
+
+export async function installRepo(body: { dir: string; configDir: string; ignoreScripts: boolean }): Promise<RemoteJob> {
+  return json<RemoteJob>(await post('/api/remote/install', body));
+}
+
+export async function getRemoteJob(id: string): Promise<RemoteJob> {
+  return json<RemoteJob>(await fetch(`/api/remote/jobs/${encodeURIComponent(id)}`));
+}
+
+export async function cancelRemoteJob(id: string): Promise<void> {
+  await json(await post(`/api/remote/jobs/${encodeURIComponent(id)}/cancel`, {}));
+}
+
+export async function listClones(): Promise<ClonedRepo[]> {
+  return json<ClonedRepo[]>(await fetch('/api/remote/clones'));
 }
