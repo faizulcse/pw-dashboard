@@ -26,10 +26,10 @@ import { SignoffDialog } from './components/Signoff';
 import { ExecutionButtons, RunDialog, StopDialog } from './components/RunControls';
 import { TestDetail } from './components/TestDetail';
 import { Button, CopyButton, Dialog, Empty, PhaseBadge, Segmented, Select } from './components/ui';
-import { ApiError, getDiscovery, getRun, refreshDiscovery, startRun, stopRun, stopServer } from './lib/api';
+import { ApiError, closeBrowsers, getDiscovery, getRun, refreshDiscovery, startRun, stopRun, stopServer } from './lib/api';
 import { ControlContext, type Control } from './lib/control';
 import { cn, formatDateTime } from './lib/format';
-import { useApplyTheme, useHistory, useReplayedRun, useRunList, useServer, useSettings, useTicker } from './lib/hooks';
+import { useApplyTheme, useBrowsers, useHistory, useReplayedRun, useRunList, useServer, useSettings, useTicker } from './lib/hooks';
 import { Config } from './pages/Config';
 import { Explorer } from './pages/Explorer';
 import { Failures } from './pages/Failures';
@@ -122,6 +122,8 @@ export function App() {
     return () => clearTimeout(t);
   }, [waitLeft, statusKnown, busy]);
   const waiting = waitLeft !== null;
+  const { browsers, refresh: refreshBrowserList } = useBrowsers(busy);
+  const leftOver = browsers?.filter((b) => b.status === 'left-over').length ?? 0;
   const lastLive = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (liveRunId && busy && liveRunId !== lastLive.current) {
@@ -232,6 +234,18 @@ export function App() {
       },
       requestStop: () => setStopOpen(true),
       openRunDialog: (prefill) => setRunDialog({ open: true, prefill }),
+      browsers,
+      refreshBrowsers: refreshBrowserList,
+      closeBrowsers: async (list) => {
+        try {
+          await closeBrowsers(list);
+        } catch (e) {
+          showError(e);
+        }
+        await refreshBrowserList();
+        // SIGKILL follows after 3 s for a browser that ignores SIGTERM.
+        setTimeout(() => void refreshBrowserList(), 3500);
+      },
       refreshDiscovery: async () => {
         try {
           setDiscovery(await refreshDiscovery());
@@ -240,7 +254,7 @@ export function App() {
         }
       },
     }),
-    [server.connection, server.status, server.log, discovery, discoveryError, busy, viewedMeta, viewingLive, settings.stopGraceSeconds, showError],
+    [server.connection, server.status, server.log, discovery, discoveryError, busy, viewedMeta, viewingLive, settings.stopGraceSeconds, showError, browsers, refreshBrowserList],
   );
 
   const runOptions = useMemo(
@@ -419,6 +433,24 @@ export function App() {
               otherRunLive={busy && selected !== current?.runId}
               onWatchLive={() => current && setSelected(current.runId)}
             />
+          )}
+
+          {leftOver > 0 && (
+            <div role="status" className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-2 text-sm" style={{ background: 'color-mix(in srgb, var(--st-flaky) 12%, transparent)' }}>
+              <TriangleAlert size={15} style={{ color: 'var(--st-flaky)' }} />
+              <span>
+                {leftOver === 1 ? 'A browser is' : `${leftOver} browsers are`} still running after the test run ended.
+              </span>
+              <button
+                className="font-medium text-accent-ink hover:underline"
+                onClick={() => {
+                  go('live');
+                  setTimeout(() => document.getElementById('pwm-browsers')?.scrollIntoView({ behavior: 'smooth' }), 150);
+                }}
+              >
+                Show browser sessions
+              </button>
+            </div>
           )}
 
           {viewedMeta && (viewedMeta.outcome === 'error' || viewedMeta.outcome === 'crashed') && viewedMeta.message && (

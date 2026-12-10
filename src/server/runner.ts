@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import type { RunMeta, RunOutcome, RunnerPhase, ServerStatus } from '../shared/api';
 import { ENV, EVENT_SCHEMA_VERSION, type MonitorEvent, type RunEndEvent } from '../shared/events';
 import { applyEvent, type RunState } from '../shared/run-state';
+import { BrowserTracker } from './browsers';
 import type { Project } from './project';
 import { RunStore } from './store';
 import { FileTail, NdjsonParser, readEvents } from './tail';
@@ -37,6 +38,8 @@ interface Active {
   logTail: FileTail;
   killTimer?: ReturnType<typeof setTimeout>;
   pidPoll?: ReturnType<typeof setInterval>;
+  /** Records the browsers the run opens (to tell left-over ones later). */
+  browserPoll?: ReturnType<typeof setInterval>;
   graceSeconds: number;
   finalizing?: boolean;
 }
@@ -89,6 +92,15 @@ export class RunManager extends EventEmitter<RunManagerEvents> {
     private readonly reporterPath: string,
   ) {
     super();
+    this.browsers = new BrowserTracker(project.dataDir);
+  }
+
+  /** Playwright browsers opened by this project's runs. */
+  readonly browsers: BrowserTracker;
+
+  /** The run in progress (for telling its browsers from left-over ones). */
+  activeRun(): { runId: string; pid?: number } | undefined {
+    return this.active ? { runId: this.active.meta.runId, pid: this.active.meta.pid } : undefined;
   }
 
   status(): ServerStatus {
@@ -174,7 +186,10 @@ export class RunManager extends EventEmitter<RunManagerEvents> {
     a.meta.stopRequestedAt = Date.now();
     this.store.write(a.meta);
     this.setPhase('stopping');
-    if (a.meta.pid) killGroup(a.meta.pid, 'SIGINT');
+    // Last look at the run's browsers before its workers go: one that
+    // survives the stop is then known as left over.
+    const pid = a.meta.pid;
+    void this.browsers.track(a.meta.runId, pid).finally(() => pid && killGroup(pid, 'SIGINT'));
     a.killTimer = setTimeout(() => {
       if (a.meta.pid && alive(a.meta.pid)) {
         a.meta.killedAt = Date.now();
@@ -247,6 +262,9 @@ export class RunManager extends EventEmitter<RunManagerEvents> {
       // no log yet
     }
     active.logTail.start(logStart);
+    const track = () => void this.browsers.track(runId, meta.pid);
+    track();
+    active.browserPoll = setInterval(track, 1500);
     this.active = active;
     return active;
   }
@@ -256,6 +274,7 @@ export class RunManager extends EventEmitter<RunManagerEvents> {
     active.finalizing = true;
     if (active.killTimer) clearTimeout(active.killTimer);
     if (active.pidPoll) clearInterval(active.pidPoll);
+    if (active.browserPoll) clearInterval(active.browserPoll);
     // Let the last writes land, then read everything that is left.
     await new Promise((r) => setTimeout(r, 200));
     active.tail.stop();

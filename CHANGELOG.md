@@ -4,6 +4,14 @@
 
 ### Added
 
+- Browser sessions on Live Execution: the Playwright browsers running on
+  this computer, with an icon per browser, headless / headed, start time
+  and the run that opened them. The runner records the browsers its runs
+  open; one still running after its run ended is "left over", flagged by a
+  banner on every page, and can be closed (confirm click; SIGTERM to its
+  process group, SIGKILL after 3 s). Other Playwright browsers are listed
+  but never closed. Browsers are matched by pid and start time, and no
+  command line leaves the server.
 - `start` works from any folder without `--project`: it opens the current
   folder when it holds a Playwright config, else the project used last;
   the first time, the dashboard shows a project picker and remembers the

@@ -98,6 +98,26 @@ export interface NoProjectStatus {
   phase: 'idle';
 }
 
+export type BrowserKind = 'chromium' | 'chrome' | 'msedge' | 'firefox' | 'webkit';
+
+/** A Playwright browser running on this machine (GET /api/browsers). */
+export interface BrowserSession {
+  pid: number;
+  /** Process start time as `ps` gives it; with pid, the browser's identity. */
+  started: string;
+  startedAt?: number;
+  kind: BrowserKind;
+  name: string;
+  headless: boolean;
+  /**
+   * in-run: used by the run in progress. left-over: opened by a run of this
+   * project and still running after it (may be closed). other: not opened by
+   * this dashboard (never closed from here).
+   */
+  status: 'in-run' | 'left-over' | 'other';
+  runId?: string;
+}
+
 export interface RunListItem {
   runId: string;
   startedAt: number;

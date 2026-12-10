@@ -1,4 +1,4 @@
-import type { Discovery, EnvironmentInfo, FolderListing, NoProjectStatus, OpenProjectRequest, RecentProject, RunListItem, RunMeta, RunRequest, ServerStatus } from '../../shared/api';
+import type { BrowserSession, Discovery, EnvironmentInfo, FolderListing, NoProjectStatus, OpenProjectRequest, RecentProject, RunListItem, RunMeta, RunRequest, ServerStatus } from '../../shared/api';
 import type { MonitorEvent } from '../../shared/events';
 import type { Decision, SignoffProfile, SignoffRecord } from '../../shared/signoff';
 
@@ -155,4 +155,14 @@ export function printUrl(runId: string, print = false): string {
 /** Stops the dashboard server; returns how to start it again. */
 export async function stopServer(): Promise<{ startCommand: string; runKeepsGoing: boolean }> {
   return json<{ startCommand: string; runKeepsGoing: boolean }>(await post('/api/server/stop', {}));
+}
+
+/** Playwright browsers running on this computer. */
+export async function listBrowsers(): Promise<BrowserSession[]> {
+  return json<BrowserSession[]>(await fetch('/api/browsers'));
+}
+
+/** Closes browsers left over after a run (pid and start time identify each). */
+export async function closeBrowsers(browsers: { pid: number; started: string }[]): Promise<number[]> {
+  return (await json<{ closed: number[] }>(await post('/api/browsers/close', { browsers }))).closed;
 }

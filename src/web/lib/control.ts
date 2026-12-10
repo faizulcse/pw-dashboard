@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { Discovery, RunMeta, RunRequest, ServerStatus } from '../../shared/api';
+import type { BrowserSession, Discovery, RunMeta, RunRequest, ServerStatus } from '../../shared/api';
 import type { Connection } from './hooks';
 
 export interface Control {
@@ -19,6 +19,10 @@ export interface Control {
   /** Opens the run dialog, optionally prefilled. */
   openRunDialog: (prefill?: RunRequest) => void;
   refreshDiscovery: () => Promise<void>;
+  /** Playwright browsers on this computer (null until first loaded). */
+  browsers: BrowserSession[] | null;
+  refreshBrowsers: () => Promise<void>;
+  closeBrowsers: (list: { pid: number; started: string }[]) => Promise<void>;
   log: string;
 }
 

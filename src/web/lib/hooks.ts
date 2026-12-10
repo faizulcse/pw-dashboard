@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { summarize, type RunSummary } from '../../shared/analytics';
-import type { RunListItem, ServerStatus, StreamMessage } from '../../shared/api';
+import type { BrowserSession, RunListItem, ServerStatus, StreamMessage } from '../../shared/api';
 import type { MonitorEvent } from '../../shared/events';
 import { applyEvent, environmentOf, markIncomplete, reduceEvents, type RunState } from '../../shared/run-state';
-import { fetchEvents, fetchLog, listRuns } from './api';
+import { fetchEvents, fetchLog, listBrowsers, listRuns } from './api';
 import { ReplayPlayer } from './replay';
 
 /* ---------- settings (localStorage) ---------- */
@@ -182,6 +182,32 @@ export function useRunList(version: number): { runs: RunListItem[]; project?: st
     };
   }, [version]);
   return { runs, project, error };
+}
+
+/* ---------- browser sessions ---------- */
+
+/**
+ * Polls the Playwright browsers on this computer: every 2 s while a run is in
+ * progress or a left-over browser is shown, else every 6 s; not while the
+ * tab is hidden.
+ */
+export function useBrowsers(busy: boolean): { browsers: BrowserSession[] | null; refresh: () => Promise<void> } {
+  const [browsers, setBrowsers] = useState<BrowserSession[] | null>(null);
+  const refresh = useCallback(async () => {
+    try {
+      const next = await listBrowsers();
+      setBrowsers((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    } catch {
+      // keep the last list; the connection indicator shows server trouble
+    }
+  }, []);
+  const fast = busy || !!browsers?.some((b) => b.status === 'left-over');
+  useEffect(() => {
+    void refresh();
+    const t = setInterval(() => document.visibilityState === 'visible' && void refresh(), fast ? 2000 : 6000);
+    return () => clearInterval(t);
+  }, [refresh, fast]);
+  return { browsers, refresh };
 }
 
 /* ---------- replayed run ---------- */

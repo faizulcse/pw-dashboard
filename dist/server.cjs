@@ -15231,11 +15231,11 @@ var require_mime_types = __commonJS({
       }
       return exts[0];
     }
-    function lookup(path10) {
-      if (!path10 || typeof path10 !== "string") {
+    function lookup(path11) {
+      if (!path11 || typeof path11 !== "string") {
         return false;
       }
-      var extension2 = extname("x." + path10).toLowerCase().slice(1);
+      var extension2 = extname("x." + path11).toLowerCase().slice(1);
       if (!extension2) {
         return false;
       }
@@ -19369,13 +19369,13 @@ var require_view = __commonJS({
   "node_modules/express/lib/view.js"(exports2, module2) {
     "use strict";
     var debug = require_src()("express:view");
-    var path10 = require("node:path");
-    var fs12 = require("node:fs");
-    var dirname = path10.dirname;
-    var basename = path10.basename;
-    var extname = path10.extname;
-    var join = path10.join;
-    var resolve = path10.resolve;
+    var path11 = require("node:path");
+    var fs13 = require("node:fs");
+    var dirname = path11.dirname;
+    var basename = path11.basename;
+    var extname = path11.extname;
+    var join = path11.join;
+    var resolve = path11.resolve;
     module2.exports = View;
     function View(name, options) {
       var opts = options || {};
@@ -19404,17 +19404,17 @@ var require_view = __commonJS({
       this.path = this.lookup(fileName);
     }
     View.prototype.lookup = function lookup(name) {
-      var path11;
+      var path12;
       var roots = [].concat(this.root);
       debug('lookup "%s"', name);
-      for (var i = 0; i < roots.length && !path11; i++) {
+      for (var i = 0; i < roots.length && !path12; i++) {
         var root = roots[i];
         var loc = resolve(root, name);
         var dir = dirname(loc);
         var file = basename(loc);
-        path11 = this.resolve(dir, file);
+        path12 = this.resolve(dir, file);
       }
-      return path11;
+      return path12;
     };
     View.prototype.render = function render(options, callback) {
       var sync = true;
@@ -19436,21 +19436,21 @@ var require_view = __commonJS({
     };
     View.prototype.resolve = function resolve2(dir, file) {
       var ext = this.ext;
-      var path11 = join(dir, file);
-      var stat = tryStat(path11);
+      var path12 = join(dir, file);
+      var stat = tryStat(path12);
       if (stat && stat.isFile()) {
-        return path11;
+        return path12;
       }
-      path11 = join(dir, basename(file, ext), "index" + ext);
-      stat = tryStat(path11);
+      path12 = join(dir, basename(file, ext), "index" + ext);
+      stat = tryStat(path12);
       if (stat && stat.isFile()) {
-        return path11;
+        return path12;
       }
     };
-    function tryStat(path11) {
-      debug('stat "%s"', path11);
+    function tryStat(path12) {
+      debug('stat "%s"', path12);
       try {
-        return fs12.statSync(path11);
+        return fs13.statSync(path12);
       } catch (e) {
         return void 0;
       }
@@ -20637,15 +20637,15 @@ var require_dist2 = __commonJS({
       let index = 0;
       function consumeUntil(end) {
         const output = [];
-        let path10 = "";
+        let path11 = "";
         function writePath() {
-          if (!path10)
+          if (!path11)
             return;
           output.push({
             type: "text",
-            value: encodePath(path10)
+            value: encodePath(path11)
           });
-          path10 = "";
+          path11 = "";
         }
         while (index < chars.length) {
           const value = chars[index++];
@@ -20657,7 +20657,7 @@ var require_dist2 = __commonJS({
             if (index === chars.length) {
               throw new PathError(`Unexpected end after \\ at index ${index}`, str);
             }
-            path10 += chars[index++];
+            path11 += chars[index++];
             continue;
           }
           if (value === ":" || value === "*") {
@@ -20701,7 +20701,7 @@ var require_dist2 = __commonJS({
           if (value === "}" || value === "(" || value === ")" || value === "[" || value === "]" || value === "+" || value === "?" || value === "!") {
             throw new PathError(`Unexpected ${value} at index ${index - 1}`, str);
           }
-          path10 += value;
+          path11 += value;
         }
         if (end) {
           throw new PathError(`Unexpected end at index ${index}, expected ${end}`, str);
@@ -20711,17 +20711,17 @@ var require_dist2 = __commonJS({
       }
       return new TokenData(consumeUntil(""), str);
     }
-    function compile(path10, options = {}) {
+    function compile(path11, options = {}) {
       const { encode = encodeURIComponent, delimiter = DEFAULT_DELIMITER } = options;
-      const data = typeof path10 === "object" ? path10 : parse(path10, options);
+      const data = typeof path11 === "object" ? path11 : parse(path11, options);
       const fn = tokensToFunction(data.tokens, delimiter, encode);
-      return function path11(params = {}) {
+      return function path12(params = {}) {
         const missing = [];
-        const path12 = fn(params, missing);
+        const path13 = fn(params, missing);
         if (missing.length) {
           throw new TypeError(`Missing parameters: ${missing.join(", ")}`);
         }
-        return path12;
+        return path13;
       };
     }
     function tokensToFunction(tokens, delimiter, encode) {
@@ -20783,9 +20783,9 @@ var require_dist2 = __commonJS({
         return encodeValue(value);
       };
     }
-    function match(path10, options = {}) {
+    function match(path11, options = {}) {
       const { decode = decodeURIComponent, delimiter = DEFAULT_DELIMITER } = options;
-      const { regexp, keys } = pathToRegexp(path10, options);
+      const { regexp, keys } = pathToRegexp(path11, options);
       const decoders = keys.map((key) => {
         if (decode === false)
           return NOOP_VALUE;
@@ -20797,7 +20797,7 @@ var require_dist2 = __commonJS({
         const m = regexp.exec(input);
         if (!m)
           return false;
-        const path11 = m[0];
+        const path12 = m[0];
         const params = /* @__PURE__ */ Object.create(null);
         for (let i = 1; i < m.length; i++) {
           if (m[i] === void 0)
@@ -20806,21 +20806,21 @@ var require_dist2 = __commonJS({
           const decoder = decoders[i - 1];
           params[key.name] = decoder(m[i]);
         }
-        return { path: path11, params };
+        return { path: path12, params };
       };
     }
-    function pathToRegexp(path10, options = {}) {
+    function pathToRegexp(path11, options = {}) {
       const { delimiter = DEFAULT_DELIMITER, end = true, sensitive = false, trailing = true } = options;
       const keys = [];
       let source = "";
       let combinations = 0;
-      function process2(path11) {
-        if (Array.isArray(path11)) {
-          for (const p of path11)
+      function process2(path12) {
+        if (Array.isArray(path12)) {
+          for (const p of path12)
             process2(p);
           return;
         }
-        const data = typeof path11 === "object" ? path11 : parse(path11, options);
+        const data = typeof path12 === "object" ? path12 : parse(path12, options);
         flatten(data.tokens, 0, [], (tokens) => {
           if (combinations >= 256) {
             throw new PathError("Too many path combinations", data.originalPath);
@@ -20831,7 +20831,7 @@ var require_dist2 = __commonJS({
           combinations++;
         });
       }
-      process2(path10);
+      process2(path11);
       let pattern = `^(?:${source})`;
       if (trailing)
         pattern += "(?:" + escape2(delimiter) + "$)?";
@@ -21097,16 +21097,16 @@ var require_layer = __commonJS({
     var TRAILING_SLASH_REGEXP = /\/+$/;
     var MATCHING_GROUP_REGEXP = /\((?:\?<(.*?)>)?(?!\?)/g;
     module2.exports = Layer;
-    function Layer(path10, options, fn) {
+    function Layer(path11, options, fn) {
       if (!(this instanceof Layer)) {
-        return new Layer(path10, options, fn);
+        return new Layer(path11, options, fn);
       }
-      debug("new %o", path10);
+      debug("new %o", path11);
       const opts = options || {};
       this.handle = fn;
       this.name = fn.name || "<anonymous>";
-      this.rawPath = Array.isArray(path10) ? path10.flat(Infinity) : path10;
-      this.slash = path10 === "/" && opts.end === false;
+      this.rawPath = Array.isArray(path11) ? path11.flat(Infinity) : path11;
+      this.slash = path11 === "/" && opts.end === false;
       function matcher(_path) {
         if (_path instanceof RegExp) {
           const keys = [];
@@ -21145,7 +21145,7 @@ var require_layer = __commonJS({
           decode: decodeParam
         });
       }
-      this.matchers = Array.isArray(this.rawPath) ? this.rawPath.map(matcher) : [matcher(path10)];
+      this.matchers = Array.isArray(this.rawPath) ? this.rawPath.map(matcher) : [matcher(path11)];
     }
     Layer.prototype.handleError = function handleError(error, req, res, next) {
       const fn = this.handle;
@@ -21256,15 +21256,15 @@ var require_layer = __commonJS({
         return ret;
       }
     }
-    Layer.prototype.match = function match(path10) {
+    Layer.prototype.match = function match(path11) {
       let match2;
       let i = 0;
-      if (path10 != null) {
+      if (path11 != null) {
         if (this.slash) {
           return { params: {}, path: "", keys: [], pattern: this.rawPath };
         }
         while (!match2 && i < this.matchers.length) {
-          match2 = this.matchers[i](path10);
+          match2 = this.matchers[i](path11);
           i++;
         }
       }
@@ -21292,13 +21292,13 @@ var require_layer = __commonJS({
         throw err;
       }
     }
-    function loosen(path10) {
-      if (path10 instanceof RegExp || path10 === "/") {
-        return path10;
+    function loosen(path11) {
+      if (path11 instanceof RegExp || path11 === "/") {
+        return path11;
       }
-      return Array.isArray(path10) ? path10.map(function(p) {
+      return Array.isArray(path11) ? path11.map(function(p) {
         return loosen(p);
-      }) : String(path10).replace(TRAILING_SLASH_REGEXP, "");
+      }) : String(path11).replace(TRAILING_SLASH_REGEXP, "");
     }
   }
 });
@@ -21314,9 +21314,9 @@ var require_route = __commonJS({
     var flatten = Array.prototype.flat;
     var methods = METHODS.map((method) => method.toLowerCase());
     module2.exports = Route;
-    function Route(path10) {
-      debug("new %o", path10);
-      this.path = path10;
+    function Route(path11) {
+      debug("new %o", path11);
+      this.path = path11;
       this.stack = [];
       this.methods = /* @__PURE__ */ Object.create(null);
     }
@@ -21535,8 +21535,8 @@ var require_router = __commonJS({
         if (++sync > 100) {
           return setImmediate(next, err);
         }
-        const path10 = getPathname(req);
-        if (path10 == null) {
+        const path11 = getPathname(req);
+        if (path11 == null) {
           return done(layerError);
         }
         let layer;
@@ -21546,7 +21546,7 @@ var require_router = __commonJS({
           layer = stack[idx++];
           route = layer.route;
           try {
-            match = layer.match(path10);
+            match = layer.match(path11);
           } catch (err2) {
             recordError(req, err2);
             layerError = layerError || err2;
@@ -21585,18 +21585,18 @@ var require_router = __commonJS({
           } else if (route) {
             layer.handleRequest(req, res, next);
           } else {
-            trimPrefix(layer, layerError, match.path, path10);
+            trimPrefix(layer, layerError, match.path, path11);
           }
           sync = 0;
         });
       }
-      function trimPrefix(layer, layerError, layerPath, path10) {
+      function trimPrefix(layer, layerError, layerPath, path11) {
         if (layerPath.length !== 0) {
-          if (layerPath !== path10.substring(0, layerPath.length)) {
+          if (layerPath !== path11.substring(0, layerPath.length)) {
             next(layerError);
             return;
           }
-          const c = path10[layerPath.length];
+          const c = path11[layerPath.length];
           if (c && c !== "/") {
             next(layerError);
             return;
@@ -21620,7 +21620,7 @@ var require_router = __commonJS({
     };
     Router.prototype.use = function use(handler) {
       let offset = 0;
-      let path10 = "/";
+      let path11 = "/";
       if (typeof handler !== "function") {
         let arg = handler;
         while (Array.isArray(arg) && arg.length !== 0) {
@@ -21628,7 +21628,7 @@ var require_router = __commonJS({
         }
         if (typeof arg !== "function") {
           offset = 1;
-          path10 = handler;
+          path11 = handler;
         }
       }
       const callbacks = flatten.call(slice.call(arguments, offset), Infinity);
@@ -21640,8 +21640,8 @@ var require_router = __commonJS({
         if (typeof fn !== "function") {
           throw new TypeError("argument handler must be a function");
         }
-        debug("use %o %s", path10, fn.name || "<anonymous>");
-        const layer = new Layer(path10, {
+        debug("use %o %s", path11, fn.name || "<anonymous>");
+        const layer = new Layer(path11, {
           sensitive: this.caseSensitive,
           strict: false,
           end: false
@@ -21651,9 +21651,9 @@ var require_router = __commonJS({
       }
       return this;
     };
-    Router.prototype.route = function route(path10) {
-      const route2 = new Route(path10);
-      const layer = new Layer(path10, {
+    Router.prototype.route = function route(path11) {
+      const route2 = new Route(path11);
+      const layer = new Layer(path11, {
         sensitive: this.caseSensitive,
         strict: this.strict,
         end: true
@@ -21675,8 +21675,8 @@ var require_router = __commonJS({
         }
         const methods2 = route ? route._methods(true) : void 0;
         if (Array.isArray(layer.rawPath)) {
-          for (const path10 of layer.rawPath) {
-            routes.push({ path: path10, methods: methods2 && methods2.slice(), router });
+          for (const path11 of layer.rawPath) {
+            routes.push({ path: path11, methods: methods2 && methods2.slice(), router });
           }
         } else {
           routes.push({ path: layer.rawPath, methods: methods2, router });
@@ -21685,8 +21685,8 @@ var require_router = __commonJS({
       return routes;
     };
     methods.concat("all").forEach(function(method) {
-      Router.prototype[method] = function(path10) {
-        const route = this.route(path10);
+      Router.prototype[method] = function(path11) {
+        const route = this.route(path11);
         route[method].apply(route, slice.call(arguments, 1));
         return this;
       };
@@ -21936,7 +21936,7 @@ var require_application = __commonJS({
     };
     app.use = function use(fn) {
       var offset = 0;
-      var path10 = "/";
+      var path11 = "/";
       if (typeof fn !== "function") {
         var arg = fn;
         while (Array.isArray(arg) && arg.length !== 0) {
@@ -21944,7 +21944,7 @@ var require_application = __commonJS({
         }
         if (typeof arg !== "function") {
           offset = 1;
-          path10 = fn;
+          path11 = fn;
         }
       }
       var fns = flatten.call(slice.call(arguments, offset), Infinity);
@@ -21954,12 +21954,12 @@ var require_application = __commonJS({
       var router = this.router;
       fns.forEach(function(fn2) {
         if (!fn2 || !fn2.handle || !fn2.set) {
-          return router.use(path10, fn2);
+          return router.use(path11, fn2);
         }
-        debug(".use app under %s", path10);
-        fn2.mountpath = path10;
+        debug(".use app under %s", path11);
+        fn2.mountpath = path11;
         fn2.parent = this;
-        router.use(path10, function mounted_app(req, res, next) {
+        router.use(path11, function mounted_app(req, res, next) {
           var orig = req.app;
           fn2.handle(req, res, function(err) {
             Object.setPrototypeOf(req, orig.request);
@@ -21971,8 +21971,8 @@ var require_application = __commonJS({
       }, this);
       return this;
     };
-    app.route = function route(path10) {
-      return this.router.route(path10);
+    app.route = function route(path11) {
+      return this.router.route(path11);
     };
     app.engine = function engine(ext, fn) {
       if (typeof fn !== "function") {
@@ -22015,7 +22015,7 @@ var require_application = __commonJS({
       }
       return this;
     };
-    app.path = function path10() {
+    app.path = function path11() {
       return this.parent ? this.parent.path() + this.mountpath : "";
     };
     app.enabled = function enabled(setting) {
@@ -22031,17 +22031,17 @@ var require_application = __commonJS({
       return this.set(setting, false);
     };
     methods.forEach(function(method) {
-      app[method] = function(path10) {
+      app[method] = function(path11) {
         if (method === "get" && arguments.length === 1) {
-          return this.set(path10);
+          return this.set(path11);
         }
-        var route = this.route(path10);
+        var route = this.route(path11);
         route[method].apply(route, slice.call(arguments, 1));
         return this;
       };
     });
-    app.all = function all(path10) {
-      var route = this.route(path10);
+    app.all = function all(path11) {
+      var route = this.route(path11);
       var args = slice.call(arguments, 1);
       for (var i = 0; i < methods.length; i++) {
         route[methods[i]].apply(route, args);
@@ -22887,7 +22887,7 @@ var require_request = __commonJS({
       var subdomains2 = !isIP(hostname) ? hostname.split(".").reverse() : [hostname];
       return subdomains2.slice(offset);
     });
-    defineGetter(req, "path", function path10() {
+    defineGetter(req, "path", function path11() {
       return parse(this).pathname;
     });
     defineGetter(req, "host", function host() {
@@ -23420,32 +23420,32 @@ var require_send = __commonJS({
     var escapeHtml = require_escape_html();
     var etag = require_etag();
     var fresh = require_fresh();
-    var fs12 = require("fs");
+    var fs13 = require("fs");
     var mime = require_mime_types();
     var ms = require_ms();
     var onFinished = require_on_finished();
     var parseRange = require_range_parser();
-    var path10 = require("path");
+    var path11 = require("path");
     var statuses = require_statuses();
     var Stream = require("stream");
     var util = require("util");
-    var extname = path10.extname;
-    var join = path10.join;
-    var normalize2 = path10.normalize;
-    var resolve = path10.resolve;
-    var sep = path10.sep;
+    var extname = path11.extname;
+    var join = path11.join;
+    var normalize2 = path11.normalize;
+    var resolve = path11.resolve;
+    var sep = path11.sep;
     var BYTES_RANGE_REGEXP = /^ *bytes=/;
     var MAX_MAXAGE = 60 * 60 * 24 * 365 * 1e3;
     var UP_PATH_REGEXP = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
     module2.exports = send;
-    function send(req, path11, options) {
-      return new SendStream(req, path11, options);
+    function send(req, path12, options) {
+      return new SendStream(req, path12, options);
     }
-    function SendStream(req, path11, options) {
+    function SendStream(req, path12, options) {
       Stream.call(this);
       var opts = options || {};
       this.options = opts;
-      this.path = path11;
+      this.path = path12;
       this.req = req;
       this._acceptRanges = opts.acceptRanges !== void 0 ? Boolean(opts.acceptRanges) : true;
       this._cacheControl = opts.cacheControl !== void 0 ? Boolean(opts.cacheControl) : true;
@@ -23559,10 +23559,10 @@ var require_send = __commonJS({
       var lastModified = this.res.getHeader("Last-Modified");
       return parseHttpDate(lastModified) <= parseHttpDate(ifRange);
     };
-    SendStream.prototype.redirect = function redirect(path11) {
+    SendStream.prototype.redirect = function redirect(path12) {
       var res = this.res;
       if (hasListeners(this, "directory")) {
-        this.emit("directory", res, path11);
+        this.emit("directory", res, path12);
         return;
       }
       if (this.hasTrailingSlash()) {
@@ -23582,38 +23582,38 @@ var require_send = __commonJS({
     SendStream.prototype.pipe = function pipe(res) {
       var root = this._root;
       this.res = res;
-      var path11 = decode(this.path);
-      if (path11 === -1) {
+      var path12 = decode(this.path);
+      if (path12 === -1) {
         this.error(400);
         return res;
       }
-      if (~path11.indexOf("\0")) {
+      if (~path12.indexOf("\0")) {
         this.error(400);
         return res;
       }
       var parts;
       if (root !== null) {
-        if (path11) {
-          path11 = normalize2("." + sep + path11);
+        if (path12) {
+          path12 = normalize2("." + sep + path12);
         }
-        if (UP_PATH_REGEXP.test(path11)) {
-          debug('malicious path "%s"', path11);
+        if (UP_PATH_REGEXP.test(path12)) {
+          debug('malicious path "%s"', path12);
           this.error(403);
           return res;
         }
-        parts = path11.split(sep);
-        path11 = normalize2(join(root, path11));
+        parts = path12.split(sep);
+        path12 = normalize2(join(root, path12));
       } else {
-        if (UP_PATH_REGEXP.test(path11)) {
-          debug('malicious path "%s"', path11);
+        if (UP_PATH_REGEXP.test(path12)) {
+          debug('malicious path "%s"', path12);
           this.error(403);
           return res;
         }
-        parts = normalize2(path11).split(sep);
-        path11 = resolve(path11);
+        parts = normalize2(path12).split(sep);
+        path12 = resolve(path12);
       }
       if (containsDotFile(parts)) {
-        debug('%s dotfile "%s"', this._dotfiles, path11);
+        debug('%s dotfile "%s"', this._dotfiles, path12);
         switch (this._dotfiles) {
           case "allow":
             break;
@@ -23627,13 +23627,13 @@ var require_send = __commonJS({
         }
       }
       if (this._index.length && this.hasTrailingSlash()) {
-        this.sendIndex(path11);
+        this.sendIndex(path12);
         return res;
       }
-      this.sendFile(path11);
+      this.sendFile(path12);
       return res;
     };
-    SendStream.prototype.send = function send2(path11, stat) {
+    SendStream.prototype.send = function send2(path12, stat) {
       var len = stat.size;
       var options = this.options;
       var opts = {};
@@ -23645,9 +23645,9 @@ var require_send = __commonJS({
         this.headersAlreadySent();
         return;
       }
-      debug('pipe "%s"', path11);
-      this.setHeader(path11, stat);
-      this.type(path11);
+      debug('pipe "%s"', path12);
+      this.setHeader(path12, stat);
+      this.type(path12);
       if (this.isConditionalGET()) {
         if (this.isPreconditionFailure()) {
           this.error(412);
@@ -23696,30 +23696,30 @@ var require_send = __commonJS({
         res.end();
         return;
       }
-      this.stream(path11, opts);
+      this.stream(path12, opts);
     };
-    SendStream.prototype.sendFile = function sendFile(path11) {
+    SendStream.prototype.sendFile = function sendFile(path12) {
       var i = 0;
       var self = this;
-      debug('stat "%s"', path11);
-      fs12.stat(path11, function onstat(err, stat) {
-        var pathEndsWithSep = path11[path11.length - 1] === sep;
-        if (err && err.code === "ENOENT" && !extname(path11) && !pathEndsWithSep) {
+      debug('stat "%s"', path12);
+      fs13.stat(path12, function onstat(err, stat) {
+        var pathEndsWithSep = path12[path12.length - 1] === sep;
+        if (err && err.code === "ENOENT" && !extname(path12) && !pathEndsWithSep) {
           return next(err);
         }
         if (err) return self.onStatError(err);
-        if (stat.isDirectory()) return self.redirect(path11);
+        if (stat.isDirectory()) return self.redirect(path12);
         if (pathEndsWithSep) return self.error(404);
-        self.emit("file", path11, stat);
-        self.send(path11, stat);
+        self.emit("file", path12, stat);
+        self.send(path12, stat);
       });
       function next(err) {
         if (self._extensions.length <= i) {
           return err ? self.onStatError(err) : self.error(404);
         }
-        var p = path11 + "." + self._extensions[i++];
+        var p = path12 + "." + self._extensions[i++];
         debug('stat "%s"', p);
-        fs12.stat(p, function(err2, stat) {
+        fs13.stat(p, function(err2, stat) {
           if (err2) return next(err2);
           if (stat.isDirectory()) return next();
           self.emit("file", p, stat);
@@ -23727,7 +23727,7 @@ var require_send = __commonJS({
         });
       }
     };
-    SendStream.prototype.sendIndex = function sendIndex(path11) {
+    SendStream.prototype.sendIndex = function sendIndex(path12) {
       var i = -1;
       var self = this;
       function next(err) {
@@ -23735,9 +23735,9 @@ var require_send = __commonJS({
           if (err) return self.onStatError(err);
           return self.error(404);
         }
-        var p = join(path11, self._index[i]);
+        var p = join(path12, self._index[i]);
         debug('stat "%s"', p);
-        fs12.stat(p, function(err2, stat) {
+        fs13.stat(p, function(err2, stat) {
           if (err2) return next(err2);
           if (stat.isDirectory()) return next();
           self.emit("file", p, stat);
@@ -23746,10 +23746,10 @@ var require_send = __commonJS({
       }
       next();
     };
-    SendStream.prototype.stream = function stream(path11, options) {
+    SendStream.prototype.stream = function stream(path12, options) {
       var self = this;
       var res = this.res;
-      var stream2 = fs12.createReadStream(path11, options);
+      var stream2 = fs13.createReadStream(path12, options);
       this.emit("stream", stream2);
       stream2.pipe(res);
       function cleanup() {
@@ -23764,17 +23764,17 @@ var require_send = __commonJS({
         self.emit("end");
       });
     };
-    SendStream.prototype.type = function type(path11) {
+    SendStream.prototype.type = function type(path12) {
       var res = this.res;
       if (res.getHeader("Content-Type")) return;
-      var ext = extname(path11);
+      var ext = extname(path12);
       var type2 = mime.contentType(ext) || "application/octet-stream";
       debug("content-type %s", type2);
       res.setHeader("Content-Type", type2);
     };
-    SendStream.prototype.setHeader = function setHeader(path11, stat) {
+    SendStream.prototype.setHeader = function setHeader(path12, stat) {
       var res = this.res;
-      this.emit("headers", res, path11, stat);
+      this.emit("headers", res, path12, stat);
       if (this._acceptRanges && !res.getHeader("Accept-Ranges")) {
         debug("accept ranges");
         res.setHeader("Accept-Ranges", "bytes");
@@ -23832,9 +23832,9 @@ var require_send = __commonJS({
       }
       return err instanceof Error ? createError(status, err, { expose: false }) : createError(status, err);
     }
-    function decode(path11) {
+    function decode(path12) {
       try {
-        return decodeURIComponent(path11);
+        return decodeURIComponent(path12);
       } catch (err) {
         return -1;
       }
@@ -23978,7 +23978,7 @@ var require_response = __commonJS({
     var http = require("node:http");
     var onFinished = require_on_finished();
     var mime = require_mime_types();
-    var path10 = require("node:path");
+    var path11 = require("node:path");
     var pathIsAbsolute = require("node:path").isAbsolute;
     var statuses = require_statuses();
     var sign = require_cookie_signature().sign;
@@ -23987,9 +23987,9 @@ var require_response = __commonJS({
     var setCharset = require_utils3().setCharset;
     var cookie = require_cookie();
     var send = require_send();
-    var extname = path10.extname;
-    var resolve = path10.resolve;
-    var basename = path10.basename;
+    var extname = path11.extname;
+    var resolve = path11.resolve;
+    var basename = path11.basename;
     var vary = require_vary();
     var { Buffer: Buffer2 } = require("node:buffer");
     var res = Object.create(http.ServerResponse.prototype);
@@ -24133,26 +24133,26 @@ var require_response = __commonJS({
       this.type("txt");
       return this.send(body);
     };
-    res.sendFile = function sendFile(path11, options, callback) {
+    res.sendFile = function sendFile(path12, options, callback) {
       var done = callback;
       var req = this.req;
       var res2 = this;
       var next = req.next;
       var opts = options || {};
-      if (!path11) {
+      if (!path12) {
         throw new TypeError("path argument is required to res.sendFile");
       }
-      if (typeof path11 !== "string") {
+      if (typeof path12 !== "string") {
         throw new TypeError("path must be a string to res.sendFile");
       }
       if (typeof options === "function") {
         done = options;
         opts = {};
       }
-      if (!opts.root && !pathIsAbsolute(path11)) {
+      if (!opts.root && !pathIsAbsolute(path12)) {
         throw new TypeError("path must be absolute or specify root to res.sendFile");
       }
-      var pathname = encodeURI(path11);
+      var pathname = encodeURI(path12);
       opts.etag = this.app.enabled("etag");
       var file = send(req, pathname, opts);
       sendfile(res2, file, opts, function(err) {
@@ -24163,7 +24163,7 @@ var require_response = __commonJS({
         }
       });
     };
-    res.download = function download(path11, filename, options, callback) {
+    res.download = function download(path12, filename, options, callback) {
       var done = callback;
       var name = filename;
       var opts = options || null;
@@ -24180,7 +24180,7 @@ var require_response = __commonJS({
         opts = filename;
       }
       var headers = {
-        "Content-Disposition": contentDisposition.create(basename(name || path11))
+        "Content-Disposition": contentDisposition.create(basename(name || path12))
       };
       if (opts && opts.headers) {
         var keys = Object.keys(opts.headers);
@@ -24193,7 +24193,7 @@ var require_response = __commonJS({
       }
       opts = Object.create(opts);
       opts.headers = headers;
-      var fullPath = !opts.root ? resolve(path11) : path11;
+      var fullPath = !opts.root ? resolve(path12) : path12;
       return this.sendFile(fullPath, opts, done);
     };
     res.contentType = res.type = function contentType(type) {
@@ -24477,11 +24477,11 @@ var require_serve_static = __commonJS({
         }
         var forwardError = !fallthrough;
         var originalUrl = parseUrl.original(req);
-        var path10 = parseUrl(req).pathname;
-        if (path10 === "/" && originalUrl.pathname.substr(-1) !== "/") {
-          path10 = "";
+        var path11 = parseUrl(req).pathname;
+        if (path11 === "/" && originalUrl.pathname.substr(-1) !== "/") {
+          path11 = "";
         }
-        var stream = send(req, path10, opts);
+        var stream = send(req, path11, opts);
         stream.on("directory", onDirectory);
         if (setHeaders) {
           stream.on("headers", setHeaders);
@@ -24589,12 +24589,12 @@ var require_express2 = __commonJS({
 });
 
 // src/server/index.ts
-var import_node_fs11 = __toESM(require("node:fs"), 1);
-var import_node_path9 = __toESM(require("node:path"), 1);
+var import_node_fs12 = __toESM(require("node:fs"), 1);
+var import_node_path10 = __toESM(require("node:path"), 1);
 
 // src/server/app.ts
-var import_node_fs10 = __toESM(require("node:fs"), 1);
-var import_node_path8 = __toESM(require("node:path"), 1);
+var import_node_fs11 = __toESM(require("node:fs"), 1);
+var import_node_path9 = __toESM(require("node:path"), 1);
 var import_express = __toESM(require_express2(), 1);
 
 // src/shared/failures.ts
@@ -25107,10 +25107,10 @@ function defaultDataRoot() {
 }
 
 // src/server/runner.ts
-var import_node_child_process = require("node:child_process");
+var import_node_child_process2 = require("node:child_process");
 var import_node_events = require("node:events");
 var import_node_crypto2 = __toESM(require("node:crypto"), 1);
-var import_node_fs4 = __toESM(require("node:fs"), 1);
+var import_node_fs5 = __toESM(require("node:fs"), 1);
 
 // src/shared/events.ts
 var EVENT_SCHEMA_VERSION = 1;
@@ -25122,8 +25122,159 @@ var ENV = {
   configFile: "PW_MONITOR_CONFIG_FILE"
 };
 
-// src/server/tail.ts
+// src/server/browsers.ts
+var import_node_child_process = require("node:child_process");
 var import_node_fs2 = __toESM(require("node:fs"), 1);
+var import_node_path2 = __toESM(require("node:path"), 1);
+function listProcesses() {
+  return new Promise((resolve) => {
+    (0, import_node_child_process.execFile)(
+      "ps",
+      ["-A", "-o", "pid=,ppid=,pgid=,lstart=,command="],
+      { env: { ...process.env, LC_ALL: "C" }, maxBuffer: 32 * 1024 * 1024, timeout: 5e3 },
+      (err, stdout) => {
+        if (err) return resolve([]);
+        const out = [];
+        for (const line of stdout.split("\n")) {
+          const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\w{3}\s+\w{3}\s+\d+\s+[\d:]+\s+\d{4})\s+(.*)$/.exec(line);
+          if (m) out.push({ pid: +m[1], ppid: +m[2], pgid: +m[3], started: m[4].replace(/\s+/g, " "), command: m[5] });
+        }
+        resolve(out);
+      }
+    );
+  });
+}
+function classify(command) {
+  if (/\s--type=|\s-contentproc\b|crashpad/i.test(command)) return null;
+  const flagHeadless = /\s--headless\b|\s-headless\b/.test(command);
+  if (/ms-playwright[/\\]chromium_headless_shell-\d+|chrome-headless-shell/.test(command)) {
+    return { kind: "chromium", name: "Chromium (headless shell)", headless: true };
+  }
+  if (/ms-playwright[/\\]chromium-\d+/.test(command)) return { kind: "chromium", name: "Chromium", headless: flagHeadless };
+  if (/ms-playwright[/\\]firefox-\d+/.test(command)) return { kind: "firefox", name: "Firefox", headless: flagHeadless };
+  if (/ms-playwright[/\\]webkit-\d+/.test(command)) return { kind: "webkit", name: "WebKit", headless: flagHeadless };
+  if (/--remote-debugging-pipe/.test(command) && /playwright_chromiumdev_profile/.test(command)) {
+    if (/Microsoft Edge|msedge/i.test(command)) return { kind: "msedge", name: "Microsoft Edge", headless: flagHeadless };
+    if (/Google Chrome|google-chrome|chrome/i.test(command)) return { kind: "chrome", name: "Google Chrome", headless: flagHeadless };
+  }
+  return null;
+}
+function browserRoots(procs) {
+  const candidates = /* @__PURE__ */ new Map();
+  for (const p of procs) {
+    const c = classify(p.command);
+    if (c) candidates.set(p.pid, { ...p, ...c });
+  }
+  return [...candidates.values()].filter((r) => !candidates.has(r.ppid));
+}
+function descends(pid, ancestor, byPid) {
+  for (let p = byPid.get(pid), hops = 0; p && hops < 64; p = byPid.get(p.ppid), hops++) {
+    if (p.ppid === ancestor) return true;
+    if (p.ppid <= 1) return false;
+  }
+  return false;
+}
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === "EPERM";
+  }
+}
+var BrowserTracker = class {
+  file;
+  tracked;
+  constructor(dataDir) {
+    this.file = import_node_path2.default.join(dataDir, "browsers.json");
+    try {
+      this.tracked = JSON.parse(import_node_fs2.default.readFileSync(this.file, "utf8"));
+    } catch {
+      this.tracked = [];
+    }
+  }
+  save() {
+    try {
+      import_node_fs2.default.writeFileSync(this.file, `${JSON.stringify(this.tracked)}
+`);
+    } catch {
+    }
+  }
+  /** Records the browsers the run's process tree has open now. */
+  async track(runId, runnerPid) {
+    if (!runnerPid) return;
+    const procs = await listProcesses();
+    const byPid = new Map(procs.map((p) => [p.pid, p]));
+    let changed = false;
+    for (const r of browserRoots(procs)) {
+      if (!descends(r.pid, runnerPid, byPid)) continue;
+      if (this.tracked.some((t) => t.pid === r.pid && t.started === r.started)) continue;
+      this.tracked.push({ pid: r.pid, started: r.started, runId });
+      changed = true;
+    }
+    if (changed) this.save();
+  }
+  /**
+   * Playwright browsers running now. `active`: the run in progress, if any.
+   * Browsers the dashboard server itself opened (sign-off PDF) are left out.
+   */
+  async list(active) {
+    const procs = await listProcesses();
+    const byPid = new Map(procs.map((p) => [p.pid, p]));
+    const all = browserRoots(procs);
+    const roots = all.filter((r) => r.ppid !== process.pid);
+    const before = this.tracked.length;
+    this.tracked = this.tracked.filter((t) => all.some((r) => r.pid === t.pid && r.started === t.started));
+    if (this.tracked.length !== before) this.save();
+    return roots.map((r) => {
+      const t = this.tracked.find((x) => x.pid === r.pid && x.started === r.started);
+      const inActive = !!active?.pid && descends(r.pid, active.pid, byPid);
+      const status = inActive ? "in-run" : t ? t.runId === active?.runId && r.ppid > 1 ? "in-run" : "left-over" : "other";
+      const startedAt = Date.parse(r.started);
+      return {
+        pid: r.pid,
+        started: r.started,
+        startedAt: Number.isNaN(startedAt) ? void 0 : startedAt,
+        kind: r.kind,
+        name: r.name,
+        headless: r.headless,
+        status,
+        runId: t?.runId ?? (inActive ? active?.runId : void 0)
+      };
+    }).sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
+  }
+  /**
+   * Closes left-over browsers (those given, matched by pid and start time).
+   * SIGTERM to the browser's process group (its helpers too), SIGKILL after
+   * 3 s if it is still there. Returns the pids it closed.
+   */
+  async close(targets, active) {
+    const sessions = await this.list(active);
+    const procs = new Map((await listProcesses()).map((p) => [p.pid, p]));
+    const closed = [];
+    for (const want of targets) {
+      const s = sessions.find((x) => x.pid === want.pid && x.started === want.started);
+      if (!s || s.status !== "left-over") continue;
+      const ownGroup = procs.get(s.pid)?.pgid === s.pid;
+      const signal = (sig) => {
+        try {
+          process.kill(ownGroup ? -s.pid : s.pid, sig);
+        } catch {
+        }
+      };
+      signal("SIGTERM");
+      setTimeout(() => {
+        const p = procs.get(s.pid);
+        if (p && alive(s.pid)) void listProcesses().then((now) => now.some((x) => x.pid === s.pid && x.started === p.started) && signal("SIGKILL"));
+      }, 3e3).unref();
+      closed.push(s.pid);
+    }
+    return closed;
+  }
+};
+
+// src/server/tail.ts
+var import_node_fs3 = __toESM(require("node:fs"), 1);
 var FileTail = class {
   constructor(file, onChunk, intervalMs = 150) {
     this.file = file;
@@ -25143,20 +25294,20 @@ var FileTail = class {
   poll() {
     let size;
     try {
-      size = import_node_fs2.default.statSync(this.file).size;
+      size = import_node_fs3.default.statSync(this.file).size;
     } catch {
       return;
     }
     if (size < this.offset) this.offset = 0;
     if (size === this.offset) return;
-    const fd = import_node_fs2.default.openSync(this.file, "r");
+    const fd = import_node_fs3.default.openSync(this.file, "r");
     try {
       const buf = Buffer.alloc(size - this.offset);
-      const n = import_node_fs2.default.readSync(fd, buf, 0, buf.length, this.offset);
+      const n = import_node_fs3.default.readSync(fd, buf, 0, buf.length, this.offset);
       this.offset += n;
       this.onChunk(buf.subarray(0, n).toString("utf8"));
     } finally {
-      import_node_fs2.default.closeSync(fd);
+      import_node_fs3.default.closeSync(fd);
     }
   }
   stop() {
@@ -25184,21 +25335,21 @@ var NdjsonParser = class {
   }
 };
 function readEvents(file) {
-  if (!import_node_fs2.default.existsSync(file)) return [];
+  if (!import_node_fs3.default.existsSync(file)) return [];
   const events = [];
-  new NdjsonParser((e) => events.push(e)).push(import_node_fs2.default.readFileSync(file, "utf8"));
+  new NdjsonParser((e) => events.push(e)).push(import_node_fs3.default.readFileSync(file, "utf8"));
   return events;
 }
 
 // src/server/wrapper.ts
-var import_node_fs3 = __toESM(require("node:fs"), 1);
-var import_node_path2 = __toESM(require("node:path"), 1);
+var import_node_fs4 = __toESM(require("node:fs"), 1);
+var import_node_path3 = __toESM(require("node:path"), 1);
 var WRAPPER_NAME = ".pw-monitor.config.ts";
 function wrapperPath(project) {
-  return import_node_path2.default.join(project.dir, WRAPPER_NAME);
+  return import_node_path3.default.join(project.dir, WRAPPER_NAME);
 }
 function writeWrapper(project, runOutputDir, reportDir, reporterPath) {
-  const base = import_node_path2.default.basename(project.configFile);
+  const base = import_node_path3.default.basename(project.configFile);
   const importPath = /\.(ts|js)$/.test(base) ? `./${base.replace(/\.(ts|js)$/, "")}` : `./${base}`;
   const file = wrapperPath(project);
   const source = `// Written by pw-monitor for one test run and removed when the run ends.
@@ -25224,25 +25375,25 @@ export default {
   reporter: [...reporters, [MONITOR_REPORTER]],
 };
 `;
-  import_node_fs3.default.writeFileSync(file, source);
+  import_node_fs4.default.writeFileSync(file, source);
   excludeFromGit(project.dir);
   return file;
 }
 function removeWrapper(project) {
-  import_node_fs3.default.rmSync(wrapperPath(project), { force: true });
+  import_node_fs4.default.rmSync(wrapperPath(project), { force: true });
 }
 function excludeFromGit(dir) {
   let current = dir;
   for (; ; ) {
-    const git = import_node_path2.default.join(current, ".git");
-    if (import_node_fs3.default.existsSync(git) && import_node_fs3.default.statSync(git).isDirectory()) {
-      const rel = import_node_path2.default.relative(current, import_node_path2.default.join(dir, WRAPPER_NAME)).split(import_node_path2.default.sep).join("/");
-      const exclude = import_node_path2.default.join(git, "info", "exclude");
+    const git = import_node_path3.default.join(current, ".git");
+    if (import_node_fs4.default.existsSync(git) && import_node_fs4.default.statSync(git).isDirectory()) {
+      const rel = import_node_path3.default.relative(current, import_node_path3.default.join(dir, WRAPPER_NAME)).split(import_node_path3.default.sep).join("/");
+      const exclude = import_node_path3.default.join(git, "info", "exclude");
       try {
-        const text2 = import_node_fs3.default.existsSync(exclude) ? import_node_fs3.default.readFileSync(exclude, "utf8") : "";
+        const text2 = import_node_fs4.default.existsSync(exclude) ? import_node_fs4.default.readFileSync(exclude, "utf8") : "";
         if (!text2.split("\n").includes(`/${rel}`)) {
-          import_node_fs3.default.mkdirSync(import_node_path2.default.dirname(exclude), { recursive: true });
-          import_node_fs3.default.appendFileSync(exclude, `${text2 && !text2.endsWith("\n") ? "\n" : ""}# pw-monitor temporary run config
+          import_node_fs4.default.mkdirSync(import_node_path3.default.dirname(exclude), { recursive: true });
+          import_node_fs4.default.appendFileSync(exclude, `${text2 && !text2.endsWith("\n") ? "\n" : ""}# pw-monitor temporary run config
 /${rel}
 `);
         }
@@ -25250,7 +25401,7 @@ function excludeFromGit(dir) {
       }
       return;
     }
-    const parent = import_node_path2.default.dirname(current);
+    const parent = import_node_path3.default.dirname(current);
     if (parent === current) return;
     current = parent;
   }
@@ -25264,7 +25415,7 @@ function newRunId() {
   const p = (n) => String(n).padStart(2, "0");
   return `run-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}-${import_node_crypto2.default.randomBytes(2).toString("hex")}`;
 }
-function alive(pid) {
+function alive2(pid) {
   try {
     process.kill(pid, 0);
     return true;
@@ -25291,6 +25442,7 @@ var RunManager = class extends import_node_events.EventEmitter {
     this.project = project;
     this.store = store;
     this.reporterPath = reporterPath;
+    this.browsers = new BrowserTracker(project.dataDir);
   }
   project;
   store;
@@ -25300,6 +25452,12 @@ var RunManager = class extends import_node_events.EventEmitter {
   /** The run that ended last, shown while idle. */
   last;
   discoveryInfo;
+  /** Playwright browsers opened by this project's runs. */
+  browsers;
+  /** The run in progress (for telling its browsers from left-over ones). */
+  activeRun() {
+    return this.active ? { runId: this.active.meta.runId, pid: this.active.meta.pid } : void 0;
+  }
   status() {
     const { cli: _cli, dataDir: _dataDir, ...info2 } = this.project;
     return { project: info2, phase: this.phase, current: this.active?.meta ?? this.last, discovery: this.discoveryInfo };
@@ -25323,7 +25481,7 @@ var RunManager = class extends import_node_events.EventEmitter {
       this.store.create(runId);
       const wrapper = writeWrapper(this.project, this.store.outputDir(runId), this.store.reportDir(runId), this.reporterPath);
       const args = [this.project.cli, "test", "-c", wrapper, ...run.args];
-      const logFd = import_node_fs4.default.openSync(this.store.logFile(runId), "a");
+      const logFd = import_node_fs5.default.openSync(this.store.logFile(runId), "a");
       const meta = {
         runId,
         request: run.request,
@@ -25333,7 +25491,7 @@ var RunManager = class extends import_node_events.EventEmitter {
       };
       let child;
       try {
-        child = (0, import_node_child_process.spawn)(process.execPath, args, {
+        child = (0, import_node_child_process2.spawn)(process.execPath, args, {
           cwd: this.project.dir,
           shell: false,
           detached: true,
@@ -25348,7 +25506,7 @@ var RunManager = class extends import_node_events.EventEmitter {
           }
         });
       } finally {
-        import_node_fs4.default.closeSync(logFd);
+        import_node_fs5.default.closeSync(logFd);
       }
       meta.pid = child.pid;
       this.store.write(meta);
@@ -25378,9 +25536,10 @@ var RunManager = class extends import_node_events.EventEmitter {
     a.meta.stopRequestedAt = Date.now();
     this.store.write(a.meta);
     this.setPhase("stopping");
-    if (a.meta.pid) killGroup(a.meta.pid, "SIGINT");
+    const pid = a.meta.pid;
+    void this.browsers.track(a.meta.runId, pid).finally(() => pid && killGroup(pid, "SIGINT"));
     a.killTimer = setTimeout(() => {
-      if (a.meta.pid && alive(a.meta.pid)) {
+      if (a.meta.pid && alive2(a.meta.pid)) {
         a.meta.killedAt = Date.now();
         this.store.write(a.meta);
         killGroup(a.meta.pid, "SIGKILL");
@@ -25397,16 +25556,16 @@ var RunManager = class extends import_node_events.EventEmitter {
       if (item.outcome !== "running") continue;
       const meta = this.store.read(item.runId);
       if (!meta) continue;
-      const pidAlive = !!meta.pid && alive(meta.pid);
+      const pidAlive = !!meta.pid && alive2(meta.pid);
       if (pidAlive && !this.active) {
         const active = this.attach(meta, meta.request.stopGraceSeconds ?? 10);
         active.pidPoll = setInterval(() => {
-          if (!meta.pid || !alive(meta.pid)) void this.finalize(active, null, null);
+          if (!meta.pid || !alive2(meta.pid)) void this.finalize(active, null, null);
         }, 1e3);
         if (meta.stopRequestedAt) {
           const left = Math.max(0, meta.stopRequestedAt + active.graceSeconds * 1e3 - Date.now());
           active.killTimer = setTimeout(() => {
-            if (meta.pid && alive(meta.pid)) {
+            if (meta.pid && alive2(meta.pid)) {
               meta.killedAt = Date.now();
               this.store.write(meta);
               killGroup(meta.pid, "SIGKILL");
@@ -25442,10 +25601,13 @@ var RunManager = class extends import_node_events.EventEmitter {
     active.tail.start();
     let logStart = 0;
     try {
-      logStart = Math.max(0, import_node_fs4.default.statSync(this.store.logFile(runId)).size - 64 * 1024);
+      logStart = Math.max(0, import_node_fs5.default.statSync(this.store.logFile(runId)).size - 64 * 1024);
     } catch {
     }
     active.logTail.start(logStart);
+    const track = () => void this.browsers.track(runId, meta.pid);
+    track();
+    active.browserPoll = setInterval(track, 1500);
     this.active = active;
     return active;
   }
@@ -25454,6 +25616,7 @@ var RunManager = class extends import_node_events.EventEmitter {
     active.finalizing = true;
     if (active.killTimer) clearTimeout(active.killTimer);
     if (active.pidPoll) clearInterval(active.pidPoll);
+    if (active.browserPoll) clearInterval(active.browserPoll);
     await new Promise((r) => setTimeout(r, 200));
     active.tail.stop();
     active.logTail.stop();
@@ -25501,7 +25664,7 @@ var RunManager = class extends import_node_events.EventEmitter {
         synthetic: true,
         reason: outcome === "killed" ? "killed" : "crashed"
       };
-      import_node_fs4.default.appendFileSync(file, `${JSON.stringify(synthetic)}
+      import_node_fs5.default.appendFileSync(file, `${JSON.stringify(synthetic)}
 `);
       if (outcome === "crashed") meta.message = meta.message ?? "the runner ended without reporting a result";
     }
@@ -25509,73 +25672,73 @@ var RunManager = class extends import_node_events.EventEmitter {
     meta.endedAt = meta.endedAt ?? Date.now();
     meta.exitCode = code;
     meta.signal = signal;
-    meta.hasReport = import_node_fs4.default.existsSync(`${this.store.reportDir(meta.runId)}/index.html`);
+    meta.hasReport = import_node_fs5.default.existsSync(`${this.store.reportDir(meta.runId)}/index.html`);
     this.store.write(meta);
     return synthetic;
   }
 };
 function dropPartialLine(file) {
-  if (!import_node_fs4.default.existsSync(file)) return;
-  const text2 = import_node_fs4.default.readFileSync(file, "utf8");
+  if (!import_node_fs5.default.existsSync(file)) return;
+  const text2 = import_node_fs5.default.readFileSync(file, "utf8");
   if (text2 === "" || text2.endsWith("\n")) return;
-  import_node_fs4.default.writeFileSync(file, text2.slice(0, text2.lastIndexOf("\n") + 1));
+  import_node_fs5.default.writeFileSync(file, text2.slice(0, text2.lastIndexOf("\n") + 1));
 }
 
 // src/server/store.ts
-var import_node_fs5 = __toESM(require("node:fs"), 1);
-var import_node_path3 = __toESM(require("node:path"), 1);
+var import_node_fs6 = __toESM(require("node:fs"), 1);
+var import_node_path4 = __toESM(require("node:path"), 1);
 var RUN_ID = /^run-[\w-]{1,80}$/;
 var RunStore = class {
   root;
   constructor(projectDataDir) {
-    this.root = import_node_path3.default.join(projectDataDir, "runs");
+    this.root = import_node_path4.default.join(projectDataDir, "runs");
   }
   dir(runId) {
     if (!RUN_ID.test(runId)) throw new Error(`bad run id: ${runId}`);
-    return import_node_path3.default.join(this.root, runId);
+    return import_node_path4.default.join(this.root, runId);
   }
   eventsFile(runId) {
-    return import_node_path3.default.join(this.dir(runId), "events.ndjson");
+    return import_node_path4.default.join(this.dir(runId), "events.ndjson");
   }
   logFile(runId) {
-    return import_node_path3.default.join(this.dir(runId), "output.log");
+    return import_node_path4.default.join(this.dir(runId), "output.log");
   }
   outputDir(runId) {
-    return import_node_path3.default.join(this.dir(runId), "test-results");
+    return import_node_path4.default.join(this.dir(runId), "test-results");
   }
   reportDir(runId) {
-    return import_node_path3.default.join(this.dir(runId), "report");
+    return import_node_path4.default.join(this.dir(runId), "report");
   }
   create(runId) {
-    import_node_fs5.default.mkdirSync(this.dir(runId), { recursive: false });
+    import_node_fs6.default.mkdirSync(this.dir(runId), { recursive: false });
   }
   exists(runId) {
-    return RUN_ID.test(runId) && import_node_fs5.default.existsSync(import_node_path3.default.join(this.dir(runId), "run.json"));
+    return RUN_ID.test(runId) && import_node_fs6.default.existsSync(import_node_path4.default.join(this.dir(runId), "run.json"));
   }
   read(runId) {
     try {
-      return JSON.parse(import_node_fs5.default.readFileSync(import_node_path3.default.join(this.dir(runId), "run.json"), "utf8"));
+      return JSON.parse(import_node_fs6.default.readFileSync(import_node_path4.default.join(this.dir(runId), "run.json"), "utf8"));
     } catch {
       return null;
     }
   }
   /** Atomic write: a crash never leaves a half-written run.json. */
   write(meta) {
-    const file = import_node_path3.default.join(this.dir(meta.runId), "run.json");
+    const file = import_node_path4.default.join(this.dir(meta.runId), "run.json");
     const tmp = `${file}.tmp`;
-    import_node_fs5.default.writeFileSync(tmp, JSON.stringify(meta, null, 2));
-    import_node_fs5.default.renameSync(tmp, file);
+    import_node_fs6.default.writeFileSync(tmp, JSON.stringify(meta, null, 2));
+    import_node_fs6.default.renameSync(tmp, file);
   }
   list() {
-    if (!import_node_fs5.default.existsSync(this.root)) return [];
+    if (!import_node_fs6.default.existsSync(this.root)) return [];
     const items = [];
-    for (const runId of import_node_fs5.default.readdirSync(this.root)) {
+    for (const runId of import_node_fs6.default.readdirSync(this.root)) {
       if (!RUN_ID.test(runId)) continue;
       const meta = this.read(runId);
       if (!meta) continue;
       let size = 0;
       try {
-        size = import_node_fs5.default.statSync(this.eventsFile(runId)).size;
+        size = import_node_fs6.default.statSync(this.eventsFile(runId)).size;
       } catch {
       }
       items.push({ runId, startedAt: meta.startedAt, outcome: meta.outcome, size });
@@ -25585,27 +25748,27 @@ var RunStore = class {
   /** Last `bytes` of the runner output. */
   logTail(runId, bytes = 64 * 1024) {
     const file = this.logFile(runId);
-    if (!import_node_fs5.default.existsSync(file)) return "";
-    const size = import_node_fs5.default.statSync(file).size;
-    const fd = import_node_fs5.default.openSync(file, "r");
+    if (!import_node_fs6.default.existsSync(file)) return "";
+    const size = import_node_fs6.default.statSync(file).size;
+    const fd = import_node_fs6.default.openSync(file, "r");
     try {
       const start = Math.max(0, size - bytes);
       const buf = Buffer.alloc(size - start);
-      import_node_fs5.default.readSync(fd, buf, 0, buf.length, start);
+      import_node_fs6.default.readSync(fd, buf, 0, buf.length, start);
       return (start > 0 ? "\u2026 (earlier output cut)\n" : "") + buf.toString("utf8");
     } finally {
-      import_node_fs5.default.closeSync(fd);
+      import_node_fs6.default.closeSync(fd);
     }
   }
 };
 function isInside(child, parent) {
-  const rel = import_node_path3.default.relative(parent, child);
-  return rel !== "" && !rel.startsWith("..") && !import_node_path3.default.isAbsolute(rel);
+  const rel = import_node_path4.default.relative(parent, child);
+  return rel !== "" && !rel.startsWith("..") && !import_node_path4.default.isAbsolute(rel);
 }
 
 // src/server/environment.ts
-var import_node_fs6 = __toESM(require("node:fs"), 1);
-var import_node_path4 = __toESM(require("node:path"), 1);
+var import_node_fs7 = __toESM(require("node:fs"), 1);
+var import_node_path5 = __toESM(require("node:path"), 1);
 
 // src/shared/api.ts
 var ENVIRONMENT_NAME = /^[A-Za-z0-9._-]{1,40}$/;
@@ -25628,7 +25791,7 @@ function readDotEnv(dir) {
   const out = {};
   let text2;
   try {
-    text2 = import_node_fs6.default.readFileSync(import_node_path4.default.join(dir, ".env"), "utf8");
+    text2 = import_node_fs7.default.readFileSync(import_node_path5.default.join(dir, ".env"), "utf8");
   } catch {
     return out;
   }
@@ -25794,44 +25957,44 @@ function validateRunRequest(body, discovery, failedTests) {
 }
 
 // src/server/signoff.ts
-var import_node_fs7 = __toESM(require("node:fs"), 1);
+var import_node_fs8 = __toESM(require("node:fs"), 1);
 var import_node_module2 = require("node:module");
-var import_node_path5 = __toESM(require("node:path"), 1);
+var import_node_path6 = __toESM(require("node:path"), 1);
 var PROFILE_FILE = "signoff-profile.json";
 var RECORD_FILE = "signoff.json";
 var PDF_TIMEOUT_MS = 6e4;
 function writeJson(file, value) {
   const tmp = `${file}.tmp`;
-  import_node_fs7.default.writeFileSync(tmp, `${JSON.stringify(value, null, 2)}
+  import_node_fs8.default.writeFileSync(tmp, `${JSON.stringify(value, null, 2)}
 `);
-  import_node_fs7.default.renameSync(tmp, file);
+  import_node_fs8.default.renameSync(tmp, file);
 }
 function readProfile(project) {
   try {
-    return validateProfile(JSON.parse(import_node_fs7.default.readFileSync(import_node_path5.default.join(project.dataDir, PROFILE_FILE), "utf8")));
+    return validateProfile(JSON.parse(import_node_fs8.default.readFileSync(import_node_path6.default.join(project.dataDir, PROFILE_FILE), "utf8")));
   } catch {
     return DEFAULT_PROFILE;
   }
 }
 function writeProfile(project, profile) {
-  writeJson(import_node_path5.default.join(project.dataDir, PROFILE_FILE), profile);
+  writeJson(import_node_path6.default.join(project.dataDir, PROFILE_FILE), profile);
 }
 function readRecord(runDir) {
   try {
-    return JSON.parse(import_node_fs7.default.readFileSync(import_node_path5.default.join(runDir, RECORD_FILE), "utf8"));
+    return JSON.parse(import_node_fs8.default.readFileSync(import_node_path6.default.join(runDir, RECORD_FILE), "utf8"));
   } catch {
     return null;
   }
 }
 function writeRecord(runDir, record) {
-  writeJson(import_node_path5.default.join(runDir, RECORD_FILE), record);
+  writeJson(import_node_path6.default.join(runDir, RECORD_FILE), record);
 }
 var PdfError = class extends Error {
 };
 async function renderPdf(project, url, footer) {
   let pw;
   try {
-    pw = (0, import_node_module2.createRequire)(import_node_path5.default.join(project.dir, "noop.js"))("@playwright/test");
+    pw = (0, import_node_module2.createRequire)(import_node_path6.default.join(project.dir, "noop.js"))("@playwright/test");
   } catch (e) {
     throw new PdfError(`could not load Playwright from the project: ${e.message}`);
   }
@@ -25862,21 +26025,21 @@ async function renderPdf(project, url, footer) {
 
 // src/server/workspace.ts
 var import_node_events2 = require("node:events");
-var import_node_fs9 = __toESM(require("node:fs"), 1);
+var import_node_fs10 = __toESM(require("node:fs"), 1);
 var import_node_os2 = __toESM(require("node:os"), 1);
-var import_node_path7 = __toESM(require("node:path"), 1);
+var import_node_path8 = __toESM(require("node:path"), 1);
 
 // src/server/discovery.ts
-var import_node_child_process2 = require("node:child_process");
-var import_node_fs8 = __toESM(require("node:fs"), 1);
-var import_node_path6 = __toESM(require("node:path"), 1);
+var import_node_child_process3 = require("node:child_process");
+var import_node_fs9 = __toESM(require("node:fs"), 1);
+var import_node_path7 = __toESM(require("node:path"), 1);
 var TIMEOUT_MS = 12e4;
 async function discover(project, reporterPath) {
-  const eventsFile = import_node_path6.default.join(project.dataDir, "discovery.ndjson");
-  import_node_fs8.default.rmSync(eventsFile, { force: true });
+  const eventsFile = import_node_path7.default.join(project.dataDir, "discovery.ndjson");
+  import_node_fs9.default.rmSync(eventsFile, { force: true });
   const output = [];
   const code = await new Promise((resolve) => {
-    const child = (0, import_node_child_process2.spawn)(
+    const child = (0, import_node_child_process3.spawn)(
       process.execPath,
       [project.cli, "test", "-c", project.configFile, "--list", `--reporter=${reporterPath}`],
       {
@@ -25954,7 +26117,7 @@ var Workspace = class extends import_node_events2.EventEmitter {
   openLast() {
     for (const p of this.recent()) {
       try {
-        return this.open(p.dir, import_node_path7.default.basename(p.configFile));
+        return this.open(p.dir, import_node_path8.default.basename(p.configFile));
       } catch (e) {
         console.error(`[pw-monitor] could not reopen ${p.dir}: ${e.message}`);
       }
@@ -26014,25 +26177,25 @@ var Workspace = class extends import_node_events2.EventEmitter {
       lastUsed: Date.now()
     };
     try {
-      import_node_fs9.default.writeFileSync(import_node_path7.default.join(project.dataDir, "project.json"), `${JSON.stringify(entry, null, 2)}
+      import_node_fs10.default.writeFileSync(import_node_path8.default.join(project.dataDir, "project.json"), `${JSON.stringify(entry, null, 2)}
 `);
     } catch {
     }
   }
   /** Projects opened before, most recent first; folders that are gone are left out. */
   recent() {
-    const root = import_node_path7.default.join(this.dataRoot, "projects");
+    const root = import_node_path8.default.join(this.dataRoot, "projects");
     let names = [];
     try {
-      names = import_node_fs9.default.readdirSync(root);
+      names = import_node_fs10.default.readdirSync(root);
     } catch {
       return [];
     }
     const out = [];
     for (const n of names) {
       try {
-        const p = JSON.parse(import_node_fs9.default.readFileSync(import_node_path7.default.join(root, n, "project.json"), "utf8"));
-        if (import_node_fs9.default.existsSync(p.configFile)) out.push(p);
+        const p = JSON.parse(import_node_fs10.default.readFileSync(import_node_path8.default.join(root, n, "project.json"), "utf8"));
+        if (import_node_fs10.default.existsSync(p.configFile)) out.push(p);
       } catch {
       }
     }
@@ -26040,25 +26203,25 @@ var Workspace = class extends import_node_events2.EventEmitter {
   }
 };
 function listFolder(dirArg) {
-  const home = import_node_fs9.default.realpathSync(import_node_os2.default.homedir());
-  const wanted = dirArg ? import_node_path7.default.resolve(dirArg) : home;
-  if (!import_node_fs9.default.existsSync(wanted)) throw new ProjectError(`${wanted} does not exist`);
-  const dir = import_node_fs9.default.realpathSync(wanted);
-  if (!import_node_fs9.default.statSync(dir).isDirectory()) throw new ProjectError(`${dir} is not a folder`);
-  const items = import_node_fs9.default.readdirSync(dir, { withFileTypes: true });
+  const home = import_node_fs10.default.realpathSync(import_node_os2.default.homedir());
+  const wanted = dirArg ? import_node_path8.default.resolve(dirArg) : home;
+  if (!import_node_fs10.default.existsSync(wanted)) throw new ProjectError(`${wanted} does not exist`);
+  const dir = import_node_fs10.default.realpathSync(wanted);
+  if (!import_node_fs10.default.statSync(dir).isDirectory()) throw new ProjectError(`${dir} is not a folder`);
+  const items = import_node_fs10.default.readdirSync(dir, { withFileTypes: true });
   const configs = items.filter((e) => e.isFile() && CONFIG_FILE.test(e.name)).map((e) => e.name).sort();
-  const insideHome = dir === home || dir.startsWith(home + import_node_path7.default.sep);
+  const insideHome = dir === home || dir.startsWith(home + import_node_path8.default.sep);
   if (!insideHome) return { path: dir, home, configs, folders: [], outsideHome: true };
   const folders = items.filter((e) => e.isDirectory() && !e.name.startsWith(".") && !SKIP_DIRS.has(e.name)).slice(0, MAX_ENTRIES).map((e) => {
-    const full = import_node_path7.default.join(dir, e.name);
+    const full = import_node_path8.default.join(dir, e.name);
     let hasConfig = false;
     try {
-      hasConfig = import_node_fs9.default.readdirSync(full).some((n) => CONFIG_FILE.test(n));
+      hasConfig = import_node_fs10.default.readdirSync(full).some((n) => CONFIG_FILE.test(n));
     } catch {
     }
     return { name: e.name, path: full, hasConfig };
   }).sort((a, b) => Number(b.hasConfig) - Number(a.hasConfig) || a.name.localeCompare(b.name));
-  return { path: dir, parent: dir === home ? void 0 : import_node_path7.default.dirname(dir), home, configs, folders };
+  return { path: dir, parent: dir === home ? void 0 : import_node_path8.default.dirname(dir), home, configs, folders };
 }
 
 // src/server/app.ts
@@ -26110,6 +26273,19 @@ function createApp(opts) {
     const running = ws.ready && ws.manager.status().phase !== "idle";
     res.json({ startCommand: opts.startCommand(), runKeepsGoing: running });
     res.on("finish", () => setTimeout(opts.shutdown, 100));
+  });
+  app.get("/api/browsers", async (_req, res) => {
+    res.json(await ws.manager.browsers.list(ws.manager.activeRun()));
+  });
+  app.post("/api/browsers/close", async (req, res) => {
+    const list = req.body?.browsers;
+    const valid = Array.isArray(list) && list.length > 0 && list.length <= 50 && list.every(
+      (b) => Number.isInteger(b?.pid) && b.pid > 1 && typeof b.started === "string" && b.started.length <= 40
+    );
+    if (!valid) return void res.status(400).json({ error: "browsers must be a list of { pid, started }" });
+    const closed = await ws.manager.browsers.close(list, ws.manager.activeRun());
+    if (!closed.length) return void res.status(409).json({ error: "nothing to close: only browsers left over after a run can be closed" });
+    res.json({ closed });
   });
   app.get("/api/discovery", (_req, res) => {
     const d = ws.discovery;
@@ -26191,8 +26367,8 @@ function createApp(opts) {
     if (!id) return;
     res.type("application/x-ndjson").set("Cache-Control", "no-store");
     const file = ws.manager.store.eventsFile(id);
-    if (!import_node_fs10.default.existsSync(file)) return void res.send("");
-    import_node_fs10.default.createReadStream(file).pipe(res);
+    if (!import_node_fs11.default.existsSync(file)) return void res.send("");
+    import_node_fs11.default.createReadStream(file).pipe(res);
   });
   app.get("/api/signoff/profile", (_req, res) => void res.json(readProfile(ws.project)));
   app.put("/api/signoff/profile", (req, res) => {
@@ -26255,17 +26431,17 @@ function createApp(opts) {
     const id = runParam(req, res);
     if (!id) return;
     const wanted = String(req.query.path ?? "");
-    if (!import_node_path8.default.isAbsolute(wanted)) return void res.status(400).json({ error: "bad path" });
-    if (!import_node_fs10.default.existsSync(wanted)) return void res.status(410).json({ error: "artifact is no longer on disk" });
-    const real = import_node_fs10.default.realpathSync(wanted);
-    if (!isInside(real, import_node_fs10.default.realpathSync(ws.manager.store.dir(id)))) {
+    if (!import_node_path9.default.isAbsolute(wanted)) return void res.status(400).json({ error: "bad path" });
+    if (!import_node_fs11.default.existsSync(wanted)) return void res.status(410).json({ error: "artifact is no longer on disk" });
+    const real = import_node_fs11.default.realpathSync(wanted);
+    if (!isInside(real, import_node_fs11.default.realpathSync(ws.manager.store.dir(id)))) {
       return void res.status(403).json({ error: "path is outside this run" });
     }
-    const type = CONTENT_TYPES[import_node_path8.default.extname(real).toLowerCase()];
+    const type = CONTENT_TYPES[import_node_path9.default.extname(real).toLowerCase()];
     if (!type) return void res.status(415).json({ error: "unsupported artifact type" });
     res.type(type).set("Cache-Control", "no-store");
-    if (type === "application/zip") res.attachment(import_node_path8.default.basename(real));
-    import_node_fs10.default.createReadStream(real).pipe(res);
+    if (type === "application/zip") res.attachment(import_node_path9.default.basename(real));
+    import_node_fs11.default.createReadStream(real).pipe(res);
   });
   app.get("/api/stream", (req, res) => {
     res.set({
@@ -26308,7 +26484,7 @@ data: ${JSON.stringify(data)}
   });
   app.use("/api", (_req, res) => void res.status(404).json({ error: "not found" }));
   app.use(import_express.default.static(opts.webDir, { index: "index.html" }));
-  app.use((_req, res) => void res.sendFile(import_node_path8.default.join(opts.webDir, "index.html")));
+  app.use((_req, res) => void res.sendFile(import_node_path9.default.join(opts.webDir, "index.html")));
   return app;
 }
 
@@ -26331,17 +26507,17 @@ function main() {
   }
   const port = Number(args.port ?? process.env.PW_MONITOR_PORT ?? 4400);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`bad --port: ${args.port}`);
-  const dataRoot = import_node_path9.default.resolve(args["data-dir"] ?? defaultDataRoot());
+  const dataRoot = import_node_path10.default.resolve(args["data-dir"] ?? defaultDataRoot());
   const here = __dirname;
-  const reporterPath = import_node_path9.default.join(here, "reporter.cjs");
-  const webDir = import_node_path9.default.join(here, "web");
+  const reporterPath = import_node_path10.default.join(here, "reporter.cjs");
+  const webDir = import_node_path10.default.join(here, "web");
   const workspace = new Workspace(dataRoot, reporterPath);
   if (args.project) {
     workspace.open(args.project, args.config);
   } else {
     const cwdHasConfig = (() => {
       try {
-        return import_node_fs11.default.readdirSync(process.cwd()).some((n) => CONFIG_FILE.test(n));
+        return import_node_fs12.default.readdirSync(process.cwd()).some((n) => CONFIG_FILE.test(n));
       } catch {
         return false;
       }
@@ -26349,7 +26525,7 @@ function main() {
     if (cwdHasConfig) workspace.open(process.cwd(), args.config);
     else if (!workspace.openLast()) console.log("[pw-monitor] no project yet: choose one in the dashboard");
   }
-  const launcher = import_node_path9.default.join(here, "..", "scripts", "pw-monitor.mjs");
+  const launcher = import_node_path10.default.join(here, "..", "scripts", "pw-monitor.mjs");
   const quote = (s) => /^[\w./~@:+-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
   const startCommand = () => [
     "node",
@@ -26362,9 +26538,9 @@ function main() {
   const shutdown = () => {
     if (stopping) return;
     stopping = true;
-    const pidFile = import_node_path9.default.join(dataRoot, `server-${port}.pid`);
+    const pidFile = import_node_path10.default.join(dataRoot, `server-${port}.pid`);
     try {
-      if (import_node_fs11.default.readFileSync(pidFile, "utf8").trim() === String(process.pid)) import_node_fs11.default.rmSync(pidFile, { force: true });
+      if (import_node_fs12.default.readFileSync(pidFile, "utf8").trim() === String(process.pid)) import_node_fs12.default.rmSync(pidFile, { force: true });
     } catch {
     }
     console.log("[pw-monitor] server stopped");
@@ -26376,7 +26552,7 @@ function main() {
   const server = app.listen(port, "127.0.0.1", () => {
     if (workspace.ready) {
       const project = workspace.project;
-      console.log(`[pw-monitor] ${project.name} (${import_node_path9.default.relative(project.dir, project.configFile)}) \xB7 Playwright ${project.playwrightVersion}`);
+      console.log(`[pw-monitor] ${project.name} (${import_node_path10.default.relative(project.dir, project.configFile)}) \xB7 Playwright ${project.playwrightVersion}`);
     }
     console.log(`[pw-monitor] dashboard: http://127.0.0.1:${port}`);
     console.log(`[pw-monitor] data folder: ${dataRoot}`);

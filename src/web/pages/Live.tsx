@@ -7,6 +7,7 @@ import { cn, formatDuration, formatTime } from '../lib/format';
 import { STATUS } from '../lib/status';
 import { download, toCsv, toJson } from '../lib/export';
 import { useControl } from '../lib/control';
+import { BrowserSessions } from '../components/Browsers';
 import type { PageProps } from './types';
 
 type SortKey = 'order' | 'title' | 'duration' | 'status' | 'start';
@@ -239,6 +240,7 @@ export function Live({ state, now, openTest, param }: PageProps) {
           {rows.length === 0 && <Empty>No tests match these filters.</Empty>}
         </div>
       </Card>
+      <BrowserSessions />
     </div>
   );
 }

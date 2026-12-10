@@ -104,6 +104,27 @@ export function createApp(opts: AppOptions): express.Express {
     res.on('finish', () => setTimeout(opts.shutdown, 100));
   });
 
+  // Playwright browsers on this machine; left-over ones of this project's runs can be closed.
+  app.get('/api/browsers', async (_req, res) => {
+    res.json(await ws.manager.browsers.list(ws.manager.activeRun()));
+  });
+
+  app.post('/api/browsers/close', async (req, res) => {
+    const list = (req.body as { browsers?: unknown })?.browsers;
+    const valid =
+      Array.isArray(list) &&
+      list.length > 0 &&
+      list.length <= 50 &&
+      list.every(
+        (b: { pid?: unknown; started?: unknown }) =>
+          Number.isInteger(b?.pid) && (b.pid as number) > 1 && typeof b.started === 'string' && b.started.length <= 40,
+      );
+    if (!valid) return void res.status(400).json({ error: 'browsers must be a list of { pid, started }' });
+    const closed = await ws.manager.browsers.close(list as { pid: number; started: string }[], ws.manager.activeRun());
+    if (!closed.length) return void res.status(409).json({ error: 'nothing to close: only browsers left over after a run can be closed' });
+    res.json({ closed });
+  });
+
   app.get('/api/discovery', (_req, res) => {
     const d = ws.discovery;
     if (!d) return void res.status(503).json({ error: 'discovery is still running' });

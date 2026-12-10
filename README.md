@@ -32,7 +32,14 @@ runs shows **Run tests…**: choose files, browsers (projects), tags, the
 environment, headed / headless, workers and retries; the dashboard
 switches to live monitoring when the run starts. Only runs started from
 the dashboard are seen live: `npx playwright test` in a terminal does not
-report to it. **Stop server** (bottom of the sidebar) stops the dashboard
+report to it. **Browser sessions** (on Live Execution) lists the Playwright browsers
+running on this computer: Chromium, Chrome, Edge, Firefox or WebKit,
+headless or headed, with the run that opened them. A browser a run left
+open after it ended (a broken teardown, a killed worker) is marked "left
+over"; a banner says so on every page, and **Close** ends it (and its
+helper processes). Browsers not opened by the dashboard's runs
+(playwright-cli, MCP, a terminal run) are only listed, never closed.
+**Stop server** (bottom of the sidebar) stops the dashboard
 and shows the command to start it again; a run in progress keeps going.
 
 To work on another project later, change the folder on the
