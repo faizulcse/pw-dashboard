@@ -21,6 +21,8 @@ export interface RunRequest {
   workers?: number;
   retries?: number;
   headed?: boolean;
+  /** Slows every browser action by this many milliseconds (launchOptions.slowMo), 0–5000. */
+  slowMo?: number;
   /** Sets TEST_ENV and ENVIRONMENT for the run. Letters, digits, . _ - only. */
   environment?: string;
   /** More environment variables for this run only (see ENV_KEY, reservedEnvKey). */

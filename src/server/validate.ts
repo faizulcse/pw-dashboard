@@ -17,6 +17,9 @@ import type { TestDescriptor } from '../shared/events';
 
 export class RequestError extends Error {}
 
+/** The run's slow motion in ms, for the wrapper config (PW_DASHBOARD_* names cannot be set by users). */
+export const SLOW_MO_ENV = 'PW_DASHBOARD_SLOW_MO';
+
 export interface ValidatedRun {
   /** Arguments after `test -c <wrapper>`. */
   args: string[];
@@ -24,7 +27,6 @@ export interface ValidatedRun {
   graceSeconds: number;
   request: RunRequest;
 }
-
 
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -56,6 +58,7 @@ const KNOWN = new Set([
   'workers',
   'retries',
   'headed',
+  'slowMo',
   'environment',
   'env',
   'stopGraceSeconds',
@@ -121,6 +124,7 @@ export function validateRunRequest(
   const retries = int(raw.retries, 'retries', 0, 10);
   const graceSeconds = int(raw.stopGraceSeconds, 'stopGraceSeconds', 1, 120) ?? 10;
   if (raw.headed !== undefined && typeof raw.headed !== 'boolean') throw new RequestError('headed must be true or false');
+  const slowMo = int(raw.slowMo, 'slowMo', 0, 5000);
 
   let environment: string | undefined;
   if (raw.environment !== undefined && raw.environment !== '') {
@@ -163,6 +167,8 @@ export function validateRunRequest(
   }
 
   const env: Record<string, string> = { ...extra };
+  // Read by the run's wrapper config (it sets launchOptions.slowMo in every project).
+  if (slowMo) env[SLOW_MO_ENV] = String(slowMo);
   if (environment) {
     env.TEST_ENV = environment;
     env.ENVIRONMENT = environment;
@@ -178,6 +184,7 @@ export function validateRunRequest(
     ...(workers !== undefined && { workers }),
     ...(retries !== undefined && { retries }),
     ...(raw.headed === true && { headed: true }),
+    ...(slowMo && { slowMo }),
     ...(environment && { environment }),
     ...(Object.keys(extra).length && { envKeys: Object.keys(extra) }),
     stopGraceSeconds: graceSeconds,

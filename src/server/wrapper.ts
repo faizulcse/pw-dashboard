@@ -8,7 +8,9 @@
  *   screenshots, videos and traces;
  * - reporters: the project's reporters are kept; an html reporter writes to
  *   this run's folder (one is added if the project has none); the pw-dashboard
- *   reporter is appended.
+ *   reporter is appended;
+ * - slow motion: when the run asks for it (PW_DASHBOARD_SLOW_MO), every
+ *   project's launchOptions.slowMo, over what the config sets.
  *
  * It is listed in .git/info/exclude (never .gitignore) and removed when the
  * run ends.
@@ -43,10 +45,17 @@ const reporters = list(config.reporter).map((r: any[]) =>
 );
 if (!reporters.some((r: any[]) => r[0] === 'html')) reporters.push(['html', { outputFolder: RUN_REPORT, open: 'never' }]);
 
+// Slow motion chosen in the dashboard (the runner and every worker read it: they share the env).
+const SLOW_MO = Number(process.env.PW_DASHBOARD_SLOW_MO) || 0;
+const slow = (use: any) => (SLOW_MO ? { ...use, launchOptions: { ...use?.launchOptions, slowMo: SLOW_MO } } : use);
+
 export default {
   ...config,
   outputDir: RUN_OUTPUT,
-  ...(config.projects ? { projects: config.projects.map(({ outputDir, ...p }: any) => p) } : {}),
+  ...(SLOW_MO ? { use: slow(config.use) } : {}),
+  ...(config.projects
+    ? { projects: config.projects.map(({ outputDir, ...p }: any) => (SLOW_MO ? { ...p, use: slow(p.use) } : p)) }
+    : {}),
   reporter: [...reporters, [MONITOR_REPORTER]],
 };
 `;

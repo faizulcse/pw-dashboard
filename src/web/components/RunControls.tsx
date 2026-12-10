@@ -1,5 +1,6 @@
 import {
   Check,
+  ChevronRight,
   Copy,
   ExternalLink,
   Eye,
@@ -8,18 +9,21 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  Search,
+  History as HistoryIcon,
   SlidersHorizontal,
   Square,
   Trash2,
   Undo2,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   ENVIRONMENT_NAME,
   ENV_KEY,
   MAX_ENV_VALUE,
   MAX_ENV_VARS,
   reservedEnvKey,
+  type Discovery,
   type EnvironmentInfo,
   type RunRequest,
 } from '../../shared/api';
@@ -28,7 +32,7 @@ import { getEnvFile, getEnvFileNames, getEnvRunList, getEnvironment, getRunComma
 import { useControl } from '../lib/control';
 import { cn } from '../lib/format';
 import type { Settings } from '../lib/hooks';
-import { Button, Dialog, Input, Select } from './ui';
+import { Button, Dialog, Input, Segmented, Select } from './ui';
 
 const FAILING = new Set(['failed', 'timedOut', 'interrupted']);
 
@@ -177,17 +181,43 @@ function Checks({
   value,
   onChange,
   label,
+  searchable,
 }: {
   options: { value: string; label: string; hint?: string }[];
   value: string[];
   onChange: (v: string[]) => void;
   label: string;
+  /** Shows a search box (long lists such as test files). */
+  searchable?: boolean;
 }) {
+  const [query, setQuery] = useState('');
+  const q = query.trim().toLowerCase();
+  const shown = q ? options.filter((o) => `${o.label} ${o.hint ?? ''}`.toLowerCase().includes(q)) : options;
   return (
     <fieldset>
-      <legend className="mb-1.5 text-xs font-medium text-ink-2">{label}</legend>
-      <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
-        {options.map((o) => {
+      <legend className="mb-1.5 flex w-full items-center gap-2 text-xs font-medium text-ink-2">
+        {label}
+        <span className="font-normal tabular">{value.length ? `${value.length} of ${options.length}` : `all ${options.length}`}</span>
+        {value.length > 0 && (
+          <button type="button" className="ml-auto font-normal underline-offset-2 hover:text-ink hover:underline" onClick={() => onChange([])}>
+            Clear
+          </button>
+        )}
+      </legend>
+      {searchable && options.length > 8 && (
+        <div className="relative mb-1.5">
+          <Search size={13} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={`Search ${options.length} ${label.toLowerCase()}`}
+            aria-label={`Search ${label.toLowerCase()}`}
+            className="h-7 w-full pl-7 text-xs"
+          />
+        </div>
+      )}
+      <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
+        {shown.map((o) => {
           const on = value.includes(o.value);
           return (
             <button
@@ -197,16 +227,46 @@ function Checks({
               title={o.hint}
               onClick={() => onChange(on ? value.filter((v) => v !== o.value) : [...value, o.value])}
               className={cn(
-                'rounded-md border px-2 py-1 text-xs',
-                on ? 'border-accent bg-accent/10 text-ink' : 'border-line text-ink-2 hover:text-ink',
+                'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition-colors',
+                on ? 'border-accent bg-accent/10 font-medium text-ink' : 'border-line text-ink-2 hover:border-ink-3 hover:text-ink',
               )}
             >
+              {on && <Check size={11} />}
               {o.label}
             </button>
           );
         })}
+        {shown.length === 0 && <span className="text-xs text-ink-3">Nothing matches “{query}”.</span>}
       </div>
     </fieldset>
+  );
+}
+
+/** A titled block of the Run dialog. */
+function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
+  return (
+    <section className="space-y-3">
+      <div className="flex items-center gap-2">
+        <h3 className="text-[11px] font-semibold tracking-wide text-ink-2 uppercase">{title}</h3>
+        <div className="h-px flex-1 bg-line" />
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** A section that folds away; the summary says what is in it while folded. */
+function Fold({ title, summary, children, defaultOpen }: { title: string; summary: ReactNode; children: ReactNode; defaultOpen?: boolean }) {
+  return (
+    <details open={defaultOpen} className="group rounded-lg border border-line">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 select-none hover:bg-surface-2 [&::-webkit-details-marker]:hidden">
+        <ChevronRight size={14} className="shrink-0 text-ink-2 transition-transform group-open:rotate-90" />
+        <span className="text-sm font-medium text-ink">{title}</span>
+        <span className="ml-auto min-w-0 truncate text-xs text-ink-2">{summary}</span>
+      </summary>
+      <div className="space-y-4 border-t border-line px-3 pt-3 pb-3.5">{children}</div>
+    </details>
   );
 }
 
@@ -214,6 +274,48 @@ const ENVIRONMENTS = ['local', 'test', 'staging', 'production'];
 
 /** The .env file choice meaning "the variables picked on the Environment page" (not a file name: those start with a dot). */
 const PICKED = '@picked';
+
+const SLOW_MO_OPTIONS = [0, 100, 250, 500, 1000, 2000];
+
+/* ---------- the last run's choices, per project (this browser only) ---------- */
+
+/** What is remembered: the dialog's choices, never variable values. */
+type SavedRun = Omit<RunRequest, 'env' | 'testIds' | 'failedFrom' | 'stopGraceSeconds'> & { envKeys?: string[] };
+
+const savedKey = (dir: string) => `pw-dashboard:last-run:${dir}`;
+
+function loadSaved(dir: string | undefined, d: Discovery): SavedRun | undefined {
+  if (!dir) return undefined;
+  try {
+    const raw = JSON.parse(localStorage.getItem(savedKey(dir)) ?? 'null') as SavedRun | null;
+    if (!raw || typeof raw !== 'object') return undefined;
+    // Drop what the project no longer has (renamed files, removed projects or tags).
+    const keep = (list: string[] | undefined, known: string[]) => list?.filter((x) => known.includes(x));
+    return {
+      ...raw,
+      projects: keep(raw.projects, d.projects.map((p) => p.name)),
+      files: keep(raw.files, d.files),
+      tags: keep(raw.tags, d.tags),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+function saveRun(dir: string | undefined, r: RunRequest, envKeys: string[]): void {
+  if (!dir) return;
+  const { env: _values, testIds: _ids, failedFrom: _from, stopGraceSeconds: _grace, ...rest } = r;
+  const saved: SavedRun = { ...rest, ...(envKeys.length && { envKeys }) };
+  try {
+    localStorage.setItem(savedKey(dir), JSON.stringify(saved));
+  } catch {
+    // storage full or disabled: the dialog just starts from the defaults
+  }
+}
+
+function forgetRun(dir: string | undefined): void {
+  if (dir) localStorage.removeItem(savedKey(dir));
+}
 
 export function RunDialog({
   open,
@@ -228,6 +330,7 @@ export function RunDialog({
 }) {
   const c = useControl();
   const d = c.discovery;
+  const dir = c.status?.project.dir;
   const [projects, setProjects] = useState<string[]>([]);
   const [tags, setTags] = useState<string[]>([]);
   const [files, setFiles] = useState<string[]>([]);
@@ -235,6 +338,7 @@ export function RunDialog({
   const [workers, setWorkers] = useState('');
   const [retries, setRetries] = useState('');
   const [headed, setHeaded] = useState(false);
+  const [slowMo, setSlowMo] = useState(0);
   const [environment, setEnvironment] = useState('');
   const [current, setCurrent] = useState<EnvironmentInfo | null>(null);
   const [revealed, setRevealed] = useState(false);
@@ -242,24 +346,39 @@ export function RunDialog({
   const [fileVars, setFileVars] = useState<FileVar[] | null>(null);
   const [envFile, setEnvFile] = useState('');
   const [envFileNames, setEnvFileNames] = useState<string[]>([]);
+  const [restored, setRestored] = useState(false);
+  // Bumped by Reset so the variable list is read again with no earlier ticks.
+  const [generation, setGeneration] = useState(0);
   const [busy, setBusy] = useState(false);
+  // Where the dialog's choices came from: a run to repeat, the last run, or nothing (defaults).
+  const [base, setBase] = useState<SavedRun | undefined>();
+
+  /** Puts the dialog's choices to `r` (undefined: the defaults). */
+  const apply = (r: SavedRun | undefined, env?: Record<string, string>) => {
+    setProjects(r?.projects ?? []);
+    setTags(r?.tags ?? []);
+    setFiles(r?.files ?? []);
+    setGrep(r?.grep ?? '');
+    setWorkers(r?.workers ? String(r.workers) : '');
+    setRetries(r?.retries !== undefined ? String(r.retries) : '');
+    setHeaded(r?.headed ?? false);
+    setSlowMo(r?.slowMo ?? 0);
+    setEnvironment(r?.environment ?? '');
+    setRevealed(!!r?.environment);
+    // A repeated run brings its values; a remembered one only the names (values are never saved).
+    const rows = env ? Object.entries(env) : (r?.envKeys ?? []).map((k) => [k, ''] as [string, string]);
+    setEnvRows(rows.map(([key, value], i) => ({ id: i + 1, key, value, hidden: !!value, needsValue: !env })));
+    // A repeated or remembered run keeps its choice; otherwise the Environment page's picks (as before).
+    setEnvFile(r?.envFile ?? (!r || r.fileEnv?.length ? PICKED : ''));
+    setBase(r);
+  };
 
   useEffect(() => {
-    if (!open) return;
-    setProjects(prefill?.projects ?? []);
-    setTags(prefill?.tags ?? []);
-    setFiles(prefill?.files ?? []);
-    setGrep(prefill?.grep ?? '');
-    setWorkers(prefill?.workers ? String(prefill.workers) : '');
-    setRetries(prefill?.retries !== undefined ? String(prefill.retries) : '');
-    setHeaded(prefill?.headed ?? false);
-    setEnvironment(prefill?.environment ?? '');
-    setRevealed(!!prefill?.environment);
-    setEnvRows(Object.entries(prefill?.env ?? {}).map(([key, value], i) => ({ id: i + 1, key, value, hidden: true })));
+    if (!open || !d) return;
+    const saved = prefill ? undefined : loadSaved(dir, d);
+    apply(prefill ?? saved, prefill?.env);
+    setRestored(!!saved);
     setCurrent(null);
-    setFileVars(null);
-    // A repeated run keeps its choice; a new one starts with the Environment page's picks (as before).
-    setEnvFile(prefill?.envFile ?? (!prefill || prefill.fileEnv?.length ? PICKED : ''));
     let alive = true;
     getEnvFileNames()
       .then((names) => alive && setEnvFileNames(names))
@@ -268,21 +387,23 @@ export function RunDialog({
       .then((info) => {
         if (!alive) return;
         setCurrent(info);
-        if (!prefill?.environment) setEnvironment(info.value ?? '');
+        if (!(prefill ?? saved)?.environment) setEnvironment(info.value ?? '');
       })
       .catch(() => alive && setCurrent({}));
     return () => {
       alive = false;
     };
-  }, [open, prefill]);
+    // The discovery object changes on every refresh: opening the dialog is what matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, prefill, dir, !!d]);
 
   // The variable list: none; the ones enabled on the Environment page; or a chosen .env file's own
-  // (so no other file's value wins over it). Ticked unless the repeated run left one out.
+  // (so no other file's value wins over it). Ticked unless the run the dialog started from left one out.
   useEffect(() => {
     if (!open) return;
     let alive = true;
     setFileVars(null);
-    const before = new Map((prefill?.fileEnv ?? []).map((c) => [`${c.file}\0${c.key}`, c.include]));
+    const before = new Map((base?.fileEnv ?? []).map((x) => [`${x.file}\0${x.key}`, x.include]));
     const list: Promise<{ file: string; key: string }[]> =
       envFile === ''
         ? Promise.resolve([])
@@ -295,7 +416,7 @@ export function RunDialog({
     return () => {
       alive = false;
     };
-  }, [open, prefill, envFile]);
+  }, [open, base, envFile, generation]);
 
   const matching = useMemo(() => {
     if (!d) return 0;
@@ -320,7 +441,10 @@ export function RunDialog({
   // Sent only when it differs from what the run would get anyway.
   const envOverride = envTrimmed && envTrimmed !== (current?.value ?? '') ? envTrimmed : '';
   const rowsInvalid = envRows.some((r) => envRowError(r, envRows));
-  const extraEnv = Object.fromEntries(envRows.filter((r) => r.key.trim()).map((r) => [r.key.trim(), r.value]));
+  // A remembered row whose value was not typed again is left out (it would set the variable empty).
+  const extraEnv = Object.fromEntries(
+    envRows.filter((r) => r.key.trim() && !(r.needsValue && r.value === '')).map((r) => [r.key.trim(), r.value]),
+  );
   const request: RunRequest = {
     ...(projects.length && { projects }),
     ...(tags.length && { tags }),
@@ -329,6 +453,7 @@ export function RunDialog({
     ...(workers && { workers: Number(workers) }),
     ...(retries !== '' && { retries: Number(retries) }),
     ...(headed && { headed }),
+    ...(slowMo > 0 && { slowMo }),
     ...(envOverride && { environment: envOverride }),
     ...(Object.keys(extraEnv).length && { env: extraEnv }),
     ...(fileVars?.length && { fileEnv: fileVars }),
@@ -351,6 +476,25 @@ export function RunDialog({
       setEnvironment(current?.value ?? '');
     }
   };
+  const reset = () => {
+    forgetRun(dir);
+    apply(undefined);
+    setEnvironment(current?.value ?? '');
+    setRevealed(false);
+    setRestored(false);
+    setGeneration((g) => g + 1);
+  };
+
+  const invalid = matching <= 0 || envInvalid || rowsInvalid;
+  const ticked = fileVars?.filter((v) => v.include).length ?? 0;
+  const envSummary = [
+    envFile === '' ? 'no .env variables' : envFile === PICKED ? (fileVars?.length ? `${ticked} picked variables` : 'project default') : `${envFile} · ${ticked} variables`,
+    envTrimmed ? `ENVIRONMENT ${envTrimmed}` : undefined,
+    Object.keys(extraEnv).length ? `${Object.keys(extraEnv).length} added` : undefined,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const label = 'mb-1.5 block text-xs font-medium text-ink-2';
 
   return (
     <Dialog
@@ -360,18 +504,31 @@ export function RunDialog({
       size="lg"
       footer={
         <>
-          <span className="mr-auto self-center text-xs text-ink-2 tabular">
-            {matching < 0 ? 'Title filter is not a valid regular expression' : `${matching} of ${d.tests.length} tests match`}
+          <span className="mr-auto flex items-center gap-2 self-center text-xs tabular">
+            {matching < 0 ? (
+              <span style={{ color: 'var(--st-failed)' }}>Title filter is not a valid regular expression</span>
+            ) : (
+              <>
+                <span className="font-semibold text-ink">{matching}</span>
+                <span className="text-ink-2">of {d.tests.length} tests match</span>
+              </>
+            )}
           </span>
+          <Button variant="ghost" onClick={reset} title="Clear every choice and forget the last run's settings">
+            <RotateCcw size={14} /> Reset
+          </Button>
           <Button onClick={onClose}>Cancel</Button>
           <Button
             variant="default"
-            disabled={busy || matching <= 0 || envInvalid || rowsInvalid}
+            disabled={busy || invalid}
             onClick={async () => {
               setBusy(true);
               const ok = await c.start(request);
               setBusy(false);
-              if (ok) onClose();
+              if (ok) {
+                saveRun(dir, request, Object.keys(extraEnv));
+                onClose();
+              }
             }}
           >
             <Play size={14} /> Run {matching > 0 ? matching : ''} tests
@@ -379,104 +536,152 @@ export function RunDialog({
         </>
       }
     >
-      <div className="space-y-4 text-ink">
-        <Checks
-          label="Projects (browser / device)"
-          options={d.projects.map((p) => ({ value: p.name, label: `${p.name} · ${p.browser}` }))}
-          value={projects}
-          onChange={setProjects}
-        />
-        {d.tags.length > 0 && <Checks label="Tags" options={d.tags.map((t) => ({ value: t, label: t }))} value={tags} onChange={setTags} />}
-        <Checks
-          label="Files"
-          options={d.files.map((f) => ({ value: f, label: f.split('/').pop() ?? f, hint: f }))}
-          value={files}
-          onChange={setFiles}
-        />
-        <label className="block">
-          <span className="mb-1.5 block text-xs font-medium text-ink-2">Title filter (regular expression, optional)</span>
-          <Input
-            value={grep}
-            onChange={(e) => setGrep(e.target.value)}
-            maxLength={200}
-            placeholder="e.g. checkout|cart"
-            className="w-full"
+      <div className="space-y-5 pt-1 text-ink">
+        {restored && (
+          <div className="flex items-center gap-2 rounded-md border border-line bg-surface-2 px-3 py-2 text-xs text-ink-2">
+            <HistoryIcon size={13} className="shrink-0" />
+            Your last run's settings are filled in.
+            <button type="button" className="ml-auto font-medium text-ink underline-offset-2 hover:underline" onClick={reset}>
+              Reset to defaults
+            </button>
+          </div>
+        )}
+
+        <Section title="Tests">
+          <Checks
+            label="Projects"
+            options={d.projects.map((p) => ({ value: p.name, label: p.name, hint: p.browser }))}
+            value={projects}
+            onChange={setProjects}
           />
-        </label>
-        <div className="grid grid-cols-2 gap-3">
-          <label>
-            <span className="mb-1.5 block text-xs font-medium text-ink-2">Workers</span>
-            <Input
-              type="number"
-              min={1}
-              max={64}
-              value={workers}
-              onChange={(e) => setWorkers(e.target.value)}
-              placeholder={String(d.config.workers)}
-              className="w-full"
-            />
-          </label>
-          <label>
-            <span className="mb-1.5 block text-xs font-medium text-ink-2">Retries</span>
-            <Input
-              type="number"
-              min={0}
-              max={10}
-              value={retries}
-              onChange={(e) => setRetries(e.target.value)}
-              placeholder={String(d.config.projects[0]?.retries ?? 0)}
-              className="w-full"
-            />
-          </label>
-        </div>
-        {(envFileNames.length > 0 || (envFile && envFile !== PICKED)) && (
+          {d.tags.length > 0 && <Checks label="Tags" options={d.tags.map((t) => ({ value: t, label: t }))} value={tags} onChange={setTags} />}
+          <Checks
+            label="Files"
+            searchable
+            options={d.files.map((f) => ({ value: f, label: f.split('/').pop() ?? f, hint: f }))}
+            value={files}
+            onChange={setFiles}
+          />
           <label className="block">
-            <span className="mb-1.5 block text-xs font-medium text-ink-2">.env file</span>
-            <Select
-              label=".env file for this run"
-              value={envFile}
-              onChange={chooseEnvFile}
-              options={[
-                { value: '', label: 'None: the project loads its own' },
-                { value: PICKED, label: 'Variables picked on the Environment page' },
-                ...[...new Set([...envFileNames, ...(envFile && envFile !== PICKED ? [envFile] : [])])].map((f) => ({ value: f, label: f })),
-              ]}
-              className="w-full font-mono"
+            <span className={label}>Title filter</span>
+            <Input
+              value={grep}
+              onChange={(e) => setGrep(e.target.value)}
+              maxLength={200}
+              placeholder="Regular expression, e.g. checkout|cart"
+              aria-invalid={matching < 0 || undefined}
+              className={cn('w-full', matching < 0 && 'border-[color:var(--st-failed)]')}
             />
-            <span className="mt-1 block text-xs text-ink-2">
-              {envFile === ''
-                ? 'No variables from .env files are set for this run; the project loads its own as usual.'
-                : envFile === PICKED
-                  ? 'The run gets the variables ticked below, as enabled on the Environment page.'
-                  : `The run gets the variables of ${envFile} ticked below${envOf(envFile) ? `, and ENVIRONMENT / TEST_ENV ${envOf(envFile)}` : ''}. Variables added below win over it.`}
-            </span>
           </label>
-        )}
-        {fileVars && fileVars.length > 0 && (
-          <FileVariables
-            vars={fileVars}
-            setVars={setFileVars}
-            overridden={new Set(Object.keys(extraEnv))}
-            file={envFile && envFile !== PICKED ? envFile : undefined}
+        </Section>
+
+        <Section title="Options">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <label>
+              <span className={label}>Workers</span>
+              <Input
+                type="number"
+                min={1}
+                max={64}
+                value={workers}
+                onChange={(e) => setWorkers(e.target.value)}
+                placeholder={`${d.config.workers} (config)`}
+                className="w-full"
+              />
+            </label>
+            <label>
+              <span className={label}>Retries</span>
+              <Input
+                type="number"
+                min={0}
+                max={10}
+                value={retries}
+                onChange={(e) => setRetries(e.target.value)}
+                placeholder={`${d.config.projects[0]?.retries ?? 0} (config)`}
+                className="w-full"
+              />
+            </label>
+            <label>
+              <span className={label}>Slow motion</span>
+              <Select
+                label="Slow motion"
+                value={String(slowMo)}
+                onChange={(v) => setSlowMo(Number(v))}
+                options={[
+                  ...SLOW_MO_OPTIONS.map((ms) => ({ value: String(ms), label: ms ? `${ms} ms` : 'Off (config)' })),
+                  ...(SLOW_MO_OPTIONS.includes(slowMo) ? [] : [{ value: String(slowMo), label: `${slowMo} ms` }]),
+                ]}
+                className="w-full"
+              />
+            </label>
+            <div>
+              <span className={label}>Browser</span>
+              <Segmented<'headless' | 'headed'>
+                label="Browser window"
+                value={headed ? 'headed' : 'headless'}
+                onChange={(v) => setHeaded(v === 'headed')}
+                options={[
+                  { value: 'headless', label: 'Headless' },
+                  { value: 'headed', label: 'Headed' },
+                ]}
+              />
+            </div>
+          </div>
+          <p className="text-xs text-ink-2">
+            Empty fields use the config. Slow motion pauses this long before each browser action
+            {headed ? '' : ' (most useful with Headed)'}. Stop waits {settings.stopGraceSeconds} s before killing the runner.
+          </p>
+        </Section>
+
+        <Fold title="Environment" summary={envSummary} defaultOpen={!!envFile && envFile !== PICKED}>
+          {(envFileNames.length > 0 || (envFile && envFile !== PICKED)) && (
+            <label className="block">
+              <span className={label}>.env file</span>
+              <Select
+                label=".env file for this run"
+                value={envFile}
+                onChange={chooseEnvFile}
+                options={[
+                  { value: '', label: 'None: the project loads its own' },
+                  { value: PICKED, label: 'Variables picked on the Environment page' },
+                  ...[...new Set([...envFileNames, ...(envFile && envFile !== PICKED ? [envFile] : [])])].map((f) => ({ value: f, label: f })),
+                ]}
+                className="w-full font-mono"
+              />
+              <span className="mt-1 block text-xs text-ink-2">
+                {envFile === ''
+                  ? 'No variables from .env files are set for this run; the project loads its own as usual.'
+                  : envFile === PICKED
+                    ? 'The run gets the variables ticked below, as enabled on the Environment page.'
+                    : `The run gets the variables of ${envFile} ticked below${envOf(envFile) ? `, and ENVIRONMENT / TEST_ENV ${envOf(envFile)}` : ''}. Variables added below win over it.`}
+              </span>
+            </label>
+          )}
+          {fileVars && fileVars.length > 0 && (
+            <FileVariables
+              vars={fileVars}
+              setVars={setFileVars}
+              overridden={new Set(Object.keys(extraEnv))}
+              file={envFile && envFile !== PICKED ? envFile : undefined}
+            />
+          )}
+          <EnvironmentVariables
+            value={environment}
+            onChange={setEnvironment}
+            current={current}
+            revealed={revealed}
+            onReveal={setRevealed}
+            invalid={envInvalid}
+            override={envOverride}
+            rows={envRows}
+            setRows={setEnvRows}
           />
-        )}
-        <EnvironmentVariables
-          value={environment}
-          onChange={setEnvironment}
-          current={current}
-          revealed={revealed}
-          onReveal={setRevealed}
-          invalid={envInvalid}
-          override={envOverride}
-          rows={envRows}
-          setRows={setEnvRows}
-        />
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={headed} onChange={(e) => setHeaded(e.target.checked)} className="size-4 accent-[var(--accent)]" />
-          Show the browsers (headed)
-        </label>
-        <p className="text-xs text-ink-2">Stop waits {settings.stopGraceSeconds} s before killing the runner (Settings).</p>
-        <RunCommand request={request} ready={fileVars !== null && matching > 0 && !envInvalid && !rowsInvalid} />
+        </Fold>
+
+        <Fold title="Command" summary="the same run from a terminal">
+          <RunCommand request={request} ready={fileVars !== null && !invalid} />
+          {slowMo > 0 && <p className="text-xs text-ink-2">Slow motion applies to runs started here; the terminal command runs at the config's speed.</p>}
+        </Fold>
       </div>
     </Dialog>
   );
@@ -624,6 +829,8 @@ export interface EnvRow {
   key: string;
   value: string;
   hidden: boolean;
+  /** Restored from the last run by name only: left out of the run until a value is typed. */
+  needsValue?: boolean;
 }
 
 /** Why a variable row cannot be used, or undefined. */
@@ -763,7 +970,7 @@ function EnvironmentVariables({
                     aria-label={`Value of ${row.key || 'the new variable'}`}
                     value={row.value}
                     onChange={(e) => update(row.id, { value: e.target.value })}
-                    placeholder="value"
+                    placeholder={row.needsValue ? 'not saved: type it again (left out until then)' : 'value'}
                     maxLength={MAX_ENV_VALUE}
                     spellCheck={false}
                     autoComplete="off"
