@@ -1,12 +1,14 @@
+import { ProjectPicker } from '../components/ProjectPicker';
 import { ProjectSetup } from '../components/ProjectSetup';
 import { Card, CardHeader } from '../components/ui';
 import { useControl } from '../lib/control';
 
-/** Project setup: the open project's dependencies and browsers, with the commands. */
+/** Project setup: which project (local, GitHub, new), then its dependencies and browsers, with the commands. */
 export function SetupPage() {
   const c = useControl();
   return (
     <div className="max-w-4xl space-y-4">
+      <ProjectPicker />
       <Card>
         <CardHeader
           title="Set up the project"

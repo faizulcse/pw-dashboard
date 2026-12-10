@@ -24,7 +24,6 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Discovery, RunMeta, RunRequest } from '../shared/api';
-import { ProjectPicker } from './components/ProjectPicker';
 import { SignoffDialog } from './components/Signoff';
 import { RunDialog, StopDialog } from './components/RunControls';
 import { TestDetail } from './components/TestDetail';
@@ -328,9 +327,9 @@ export function App() {
             <div className="min-w-0">
               <div className="text-sm font-semibold">Playwright Dashboard</div>
               <a
-                href="#/config"
+                href="#/setup"
                 className="block truncate text-[11px] text-ink-2 hover:text-ink hover:underline"
-                title={`${server.status?.project.dir ?? ''}\nChange the project on the Configuration page`}
+                title={`${server.status?.project.dir ?? ''}\nChange the project on the Project setup page`}
               >
                 {server.status?.project.name ?? 'pw-dashboard'}
               </a>
@@ -537,10 +536,13 @@ export function App() {
                 }}
               />
             ) : route.page === 'config' && !props ? (
-              <div className="space-y-4">
-                <ProjectPicker />
-                <Empty>No runs in this project yet. The rest of the configuration shows after its first run.</Empty>
-              </div>
+              <Empty>
+                No runs in this project yet. The configuration shows after its first run. To switch projects, use{' '}
+                <a href="#/setup" className="text-accent-ink hover:underline">
+                  Project setup
+                </a>
+                .
+              </Empty>
             ) : runsError && !server.status ? (
               <Empty>Cannot reach the pw-dashboard server: {runsError}</Empty>
             ) : waiting && !selected ? (

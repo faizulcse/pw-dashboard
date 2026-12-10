@@ -69,7 +69,7 @@ shows the command to start it again. A run in progress keeps going either
 way and is picked up again.
 
 To work on another project later, change the folder on the
-Configuration page: type a path, pick a recent project, or browse folders
+Project setup page: type a path, pick a recent project, or browse folders
 in your home folder (folders with a Playwright config are marked). When the
 folder has several configs (e.g. `playwright.ci.config.ts`), choose one.
 Switching waits until no run is in progress; each project keeps its own
@@ -131,7 +131,7 @@ variables still override them for one run.
 
 ### Projects from GitHub
 
-On the Configuration page (and the first-start screen), **GitHub repository**
+On the Project setup page (and the first-start screen), **GitHub repository**
 next to **Local folder** clones a project instead of picking a folder:
 
 1. Public repositories need no login. For private ones, **Use GitHub CLI

@@ -33,7 +33,10 @@ Claude Code plugin in qa-tools (history kept).
   cannot open for lack of @playwright/test gets "Set up this folder" in
   the project picker; "New project" creates one with create-playwright
   (language, browsers, examples, GitHub Actions, browser download); a
-  failed test discovery offers "Set up project".
+  failed test discovery offers "Set up project". The Project card
+  (Local folder / GitHub repository / New project) moved here from the
+  Configuration page, which now shows only the run's configuration; the
+  project name under the sidebar title links here.
 - Sign-off report page (sidebar): every run with its result and sign-off
   (decision, tester, date), with Sign off… / Update…, PDF and Print per
   run, and the project's sign-off defaults and criteria (moved here from

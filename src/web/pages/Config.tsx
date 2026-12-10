@@ -1,6 +1,5 @@
 import { ShieldCheck } from 'lucide-react';
 import { environmentOf } from '../../shared/run-state';
-import { ProjectPicker } from '../components/ProjectPicker';
 import { Badge, Card, CardHeader, KeyValues } from '../components/ui';
 import { formatDuration } from '../lib/format';
 import type { PageProps } from './types';
@@ -12,7 +11,6 @@ export function Config({ state }: PageProps) {
   const cfg = state.config;
   return (
     <div className="space-y-4">
-      <ProjectPicker />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader title="Run configuration" subtitle={`As used by the run you are viewing · ${cfg.configFile ? cfg.configFile.split('/').pop() : ''}`} />
