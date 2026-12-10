@@ -1,17 +1,47 @@
 # pw-dashboard
 
-A local dashboard for an existing Playwright project: start, watch live and
-stop test runs, see the configuration in use, the top failure reasons, failed
-tests with their screenshots, videos and traces, the history of runs, the
-project's environment variables and a go-live sign-off report (PDF). It adds
-its reporter without editing your config, and runs on your computer only
-(`127.0.0.1:4500`).
+A local dashboard for an existing Playwright project. Start, watch live and
+stop test runs; see failures with their screenshots, videos and traces; browse
+the history of runs; edit the project's environment variables; and produce a
+go-live sign-off report (PDF). It adds its reporter without editing your
+config, and runs on your computer only (`http://127.0.0.1:4500`).
+
+- **Run tests** from the browser: pick projects, tags, files or a title
+  filter, set workers, retries, slow motion and headed mode, choose a `.env`
+  file. The dialog remembers your last run.
+- **Watch live**: progress, timeline, workers and results update as tests run.
+- **Investigate**: failure reasons, attempts, errors, source, screenshots,
+  videos, traces, steps and output for every test.
+- **Look back**: execution history with filters, trends, run comparison and
+  replay with the real timing.
+- **Sign off**: GO / GO WITH CONDITIONS / NO-GO against your criteria, as PDF.
+
+## Contents
+
+- [Requirements](#requirements)
+- [Quick start](#quick-start)
+- [Command line](#command-line)
+- [Using the dashboard](#using-the-dashboard)
+  - [Pages](#pages)
+  - [Running tests](#running-tests)
+  - [Live and recorded runs](#live-and-recorded-runs)
+  - [Browser sessions](#browser-sessions)
+  - [Environment variables](#environment-variables)
+  - [Go-live sign-off](#go-live-sign-off)
+  - [Project setup](#project-setup)
+  - [Projects from GitHub](#projects-from-github)
+  - [The server](#the-server)
+- [Starting it with your tests](#starting-it-with-your-tests)
+- [How it works](#how-it-works)
+- [Security](#security)
+- [Development](#development)
+- [License](#license)
 
 ## Requirements
 
 - Node.js 20.12 or newer
 - macOS or Linux
-- A Playwright project with `@playwright/test` installed: the dashboard uses
+- A Playwright project with `@playwright/test` installed. The dashboard uses
   the project's own Playwright version and browsers.
 
 ## Quick start
@@ -30,198 +60,294 @@ npm install --save-dev pw-dashboard     # then: npx pw-dashboard start
 npm install --global pw-dashboard       # then: pw-dashboard start
 ```
 
-## Start it
+## Command line
 
 ```bash
 pw-dashboard start  [--project <folder>] [--config <file>] [--port <n>] [--no-open]
 pw-dashboard status [--port <n>]
 pw-dashboard stop   [--port <n>]
+pw-dashboard --version
 pw-dashboard --help
 ```
 
-`start` opens the dashboard (http://127.0.0.1:4500) in your default browser
-(`--no-open` or `PW_DASHBOARD_NO_OPEN=1` to skip). Which project it opens:
-`--project <folder>` if given; else the current folder when it holds a
-`playwright.config.*`; else the project you used last. The very first
-time, with none of these, the dashboard asks you to choose the project
-folder (type it or browse) and remembers it. `--config <file>` picks
-another config in the folder, `--port` another port.
+| Option               | What it does                                                  |
+| -------------------- | ------------------------------------------------------------- |
+| `--project <folder>` | The Playwright project to open                                |
+| `--config <file>`    | Another config in that folder, e.g. `playwright.ci.config.ts` |
+| `--port <n>`         | Another port (default 4500)                                   |
+| `--no-open`          | Do not open the browser (`start` opens it by default)         |
+
+**Which project opens:** `--project` if given; else the current folder when it
+holds a `playwright.config.*`; else the project you used last. The very first
+time, with none of these, the dashboard asks you to choose the folder (type it
+or browse) and remembers it.
+
+`start` returns once the dashboard answers; the server keeps running in the
+background. If one is already running on the port, `start` just opens it.
+
+| Environment variable     | What it does                                                   |
+| ------------------------ | -------------------------------------------------------------- |
+| `PW_DASHBOARD_NO_OPEN=1` | Same as `--no-open`                                            |
+| `PW_DASHBOARD_PORT`      | Default port                                                   |
+| `PW_DASHBOARD_DATA_DIR`  | Where runs and settings are stored (default `~/.pw-dashboard`) |
+
+## Using the dashboard
+
+### Pages
+
+| Sidebar page          | What it shows                                                                                                           |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| **Overview**          | KPIs, progress, timeline, status distribution, top failure reasons, workers, results by project, slowest tests          |
+| **Live Execution**    | Tests as they run (tick tests for **Run selected**), and [browser sessions](#browser-sessions)                          |
+| **Test Explorer**     | Every test with its status; click one for attempts, error, source, screenshot, video, trace, steps and output           |
+| **Failure Analysis**  | Top failure reasons, and the tests that were flaky (failed first, passed on retry)                                      |
+| **Execution History** | Every run, filtered by environment, project, tag, status and date; trends; compare two runs                             |
+| **Sign-off report**   | Every run with its sign-off, and the project's sign-off defaults                                                        |
+| **Configuration**     | The configuration the run used                                                                                          |
+| **Environment**       | The project's `.env` files                                                                                              |
+| **Project setup**     | Change the project, install dependencies and browsers, create or clone a project                                        |
+| **Settings**          | Theme, replay, the recorded-run banner, the stop grace period                                                           |
+| **About**             | pw-dashboard's version and links, the server (address, process, Node.js, data and install folders) and the open project |
+
+The bottom of the sidebar shows the connection, the Playwright version and
+pw-dashboard's version (a link to About), with **Restart** and **Stop server**.
+Every page works in light and dark.
+
+### Running tests
+
+- **Start all** runs every test. **Run failed** re-runs the failed tests of the
+  run you are viewing. **Run selected** runs the tests ticked in Live Execution.
+- **Run…** opens the **Run tests** dialog:
+
+  | Section         | Choices                                                                                                                 |
+  | --------------- | ----------------------------------------------------------------------------------------------------------------------- |
+  | **Tests**       | Projects, tags and files (searchable, with counts and **Clear**), a title filter (regular expression)                   |
+  | **Options**     | Workers, retries, **slow motion** (100 ms – 2 s before each browser action), **Headless / Headed**                      |
+  | **Environment** | A [`.env` file](#environment-variables) for the run, its variables, `ENVIRONMENT` and variables added for this run only |
+  | **Command**     | The same run as a terminal command (`npx playwright test …`) with **Copy**                                              |
+
+  Empty fields use the config. The footer shows how many tests match. The
+  Environment and Command sections fold away and show a one-line summary.
+
+- **The dialog remembers your last run** for each project (in this browser):
+  projects, tags, files, options, the `.env` file and the names of added
+  variables. Their values are never saved: a remembered variable is left out
+  of the run until you type its value again. **Reset** clears every choice
+  and forgets the remembered run.
+- **Slow motion** applies to runs started from the dashboard; it is set on every
+  project's `launchOptions.slowMo`, over what the config sets.
+- One run at a time. Only runs started from the dashboard are seen live:
+  `npx playwright test` in a terminal does not report to it.
+- **Stop** works like Ctrl+C: Playwright stops scheduling, ends running tests
+  as interrupted and runs teardown. If it is still running after the grace
+  period (Settings, default 10 s) its process group is killed. Results so far
+  are kept; only the run's own processes are signalled.
+
+### Live and recorded runs
 
 When the dashboard opens and no run is in progress, it waits 5 seconds
-("Checking for a new test run…") for one to start, then shows the most
-recent run as a **Report** (a banner says it is a recorded run, not live).
-A run in progress is shown under **Live monitoring**. A project without
-runs shows **Run tests…**: choose files, browsers (projects), tags, the
-environment, headed / headless, workers and retries; the dashboard
-switches to live monitoring when the run starts. Only runs started from
-the dashboard are seen live: `npx playwright test` in a terminal does not
-report to it. **Browser sessions** (on Live Execution) lists the Playwright browsers
-running on this computer: Chromium, Chrome, Edge, Firefox or WebKit,
-headless or headed, with the run that opened them. A browser a run left
-open after it ended (a broken teardown, a killed worker) is marked "left
-over"; a banner says so on every page, and **Close** ends it (and its
-helper processes). Browsers not opened by the dashboard's runs
-(playwright-cli, MCP, a terminal run) are only listed, never closed.
-**Restart** (bottom left of the sidebar) starts the server again on the
-same port with the current project and any newer build, and reloads the
-page. **Stop server** (next to it) asks first, then stops the dashboard and
-shows the command to start it again. A run in progress keeps going either
-way and is picked up again.
+("Checking for a new test run…") for one to start, then shows the most recent
+run as a **Report**. A run in progress is shown under **Live monitoring**.
 
-To work on another project later, change the folder on the
-Project setup page: type a path, pick a recent project, or browse folders
-in your home folder (folders with a Playwright config are marked). When the
-folder has several configs (e.g. `playwright.ci.config.ts`), choose one.
-Switching waits until no run is in progress; each project keeps its own
-runs. The project needs its own `@playwright/test` installed; the
-dashboard uses that version. Runs are stored in
-`~/.pw-dashboard/projects/<project>-<hash>/runs/<run id>/` (events, runner
-output, screenshots / videos / traces, HTML report), or under
-`PW_DASHBOARD_DATA_DIR`.
+- Every screen updates as events arrive over one server-sent-events stream;
+  after a dropped connection it resumes where it left off.
+- A recorded run shows a **Report · not live** banner. Its **×** hides it;
+  Settings → Recorded-run banner shows it again. It is always shown while
+  another run is in progress, with a link to watch that one live.
+- Stored runs can be replayed with their real timing (play, restart, 1× – 20×).
 
-### Project setup
+### Browser sessions
 
-Every step shows the exact command and the folder it runs in, with
-**Copy**; run it from the dashboard (live output, **Cancel**) or paste it
-into a terminal.
+On Live Execution, **Browser sessions** lists the Playwright browsers running
+on this computer (Chromium, Chrome, Edge, Firefox or WebKit; headless or
+headed) with the run that opened them.
 
-- **Project setup** (sidebar) checks the open project: config,
-  `package.json` and lockfile, the installed `@playwright/test`, and which
-  browsers the config's projects use and whether they are installed.
-  **1. Install dependencies** runs the project's package manager from its
-  lockfile (`npm ci`, `pnpm install --frozen-lockfile`, …), or adds
-  `@playwright/test` when `package.json` does not list it; optionally
-  without install scripts. In a monorepo it installs from the repository's
-  root lockfile; it never installs outside the project's git repository or
-  in your home folder. **2. Install browsers**: tick Chromium, Firefox,
-  WebKit (the ones the config uses are marked), optionally `--force`, and
-  on Linux `--with-deps`.
-- A folder that cannot open because `@playwright/test` is not installed
-  offers **Set up this folder** right there, and opens once it is.
-- **New project** (next to Local folder and GitHub repository) creates a
-  project with Playwright's own `create-playwright`: folder, TypeScript or
-  JavaScript, browsers, example tests, GitHub Actions workflow, whether to
-  download the browsers now; then **Open project**.
-- When the tests cannot be listed, the Overview offers **Set up project**.
+- A browser a run left open after it ended (a broken teardown, a killed
+  worker) is marked **Left over after the run**, and a banner says so on
+  every page.
+- Browsers not started by the dashboard (playwright-cli, Playwright MCP, a
+  terminal run) are marked **Not started by this dashboard**.
+- **Close** (click twice to confirm) ends a browser and its helper processes.
+  Any browser can be closed except the ones the run in progress uses.
 
 ### Environment variables
 
-The **Environment** page in the sidebar edits the project's `.env` file (or
-another `.env.<name>` next to it): a table of Key, Value (masked), Reveal,
-Edit and Delete, with **Add new environment variable** above it. The project
-loads the file itself (`process.loadEnvFile` or dotenv), so runs from the
-dashboard and from a terminal both see the changes; the Run dialog's
-variables still override them for one run.
+The **Environment** page edits the project's `.env` file, or another
+`.env.<name>` next to it: Key, Value (masked), Reveal, Edit and Delete, with
+**Add new environment variable** above. The project loads the file itself
+(`process.loadEnvFile` or dotenv), so runs from the dashboard and from a
+terminal both see the changes.
 
-- Comments, blank lines, order and `export` prefixes in the file are kept;
-  values are quoted as needed so Node's loader reads them back exactly.
-- Values are fetched only for Reveal / Edit and never logged. A new file is
-  readable by you only (mode 600).
-- The **Run dialog** column (Enabled / Disabled) chooses which variables the
-  Run dialog lists under "Variables from .env files", each with a checkbox:
-  a ticked one gets the file's value, an unticked one is left empty for that
-  run (the project's `.env` loading does not overwrite a variable that is
-  already set). `.env` variables start enabled; those in other `.env.*`
-  files start disabled, and when enabled and ticked they are passed to the
-  run by the server. The choice is kept in the dashboard's data, not in the
-  file; a run's record keeps only the names and ticks.
+- Comments, blank lines, order and `export` prefixes are kept; values are
+  quoted so Node's loader reads them back exactly. A new file is readable by
+  you only (mode 600).
+- Values are fetched only for Reveal / Edit and never logged.
 - A warning shows when the file is tracked by git or not in `.gitignore`.
-- Names pw-dashboard or Node depend on (`PW_DASHBOARD_*`, `PATH`, `NODE_OPTIONS`,
-  …) are shown read-only and cannot be added.
+- Names pw-dashboard or Node depend on (`PW_DASHBOARD_*`, `PATH`,
+  `NODE_OPTIONS`, …) are read-only and cannot be added.
+
+In the Run tests dialog, **.env file** chooses which variables a run gets:
+
+| Choice                                       | The run gets                                                                                             |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| **None**                                     | No variables from `.env` files; the project loads its own as usual                                       |
+| **Variables picked on the Environment page** | The variables whose **Run dialog** column is Enabled (`.env` ones start enabled, `.env.*` ones disabled) |
+| **`.env.<name>`**                            | That file's variables, and `ENVIRONMENT` / `TEST_ENV` set to `<name>`                                    |
+
+Each listed variable has a checkbox: ticked gets the file's value, unticked is
+left empty for that run. Variables added in the dialog win over the file. The
+server reads the values; the page and the run's record keep only the names.
+Setting `TEST_ENV` matters for configs that load `.env.${TEST_ENV}` themselves
+with `override: true`: they then read the same file.
+
+### Go-live sign-off
+
+**Sign-off** (top right) on a finished run shows whether it meets the go-live
+criteria and lets the QA tester decide **GO**, **GO WITH CONDITIONS** or
+**NO-GO**, then **Download PDF** or **Print**.
+
+The **Sign-off report** page lists every run with its result and sign-off
+(decision, tester, date), with Sign off… / Update…, PDF and Print per run. Set
+the tester, approver, product, release and other details, extra fields, the
+criteria and the report sections per project on that page. The PDF is made
+with the project's own Playwright Chromium; when that is not installed, use
+Print → Save as PDF.
+
+### Project setup
+
+Every step shows the exact command and the folder it runs in, with **Copy**;
+run it from the dashboard (live output, **Cancel**) or paste it into a
+terminal.
+
+- **Change the project:** type a path, pick a recent project, or browse
+  folders in your home folder (folders with a Playwright config are marked).
+  With several configs in a folder, choose one. Switching waits until no run
+  is in progress; each project keeps its own runs.
+- **Check the project:** config, `package.json` and lockfile, the installed
+  `@playwright/test`, and which browsers the config uses and whether they are
+  installed.
+- **1. Install dependencies** runs the project's package manager from its
+  lockfile (`npm ci`, `pnpm install --frozen-lockfile`, …), or adds
+  `@playwright/test` when `package.json` does not list it; optionally without
+  install scripts. In a monorepo it installs from the repository's root
+  lockfile; it never installs outside the project's git repository or in your
+  home folder.
+- **2. Install browsers:** Chromium, Firefox, WebKit (the ones the config uses
+  are marked), optionally `--force`, and on Linux `--with-deps`.
+- **New project** creates one with Playwright's own `create-playwright`:
+  folder, TypeScript or JavaScript, browsers, example tests, GitHub Actions
+  workflow, whether to download the browsers now; then **Open project**.
+- A folder without `@playwright/test` offers **Set up this folder**; when the
+  tests cannot be listed, the Overview offers **Set up project**.
 
 ### Projects from GitHub
 
 On the Project setup page (and the first-start screen), **GitHub repository**
-next to **Local folder** clones a project instead of picking a folder:
+clones a project instead of picking a folder:
 
 1. Public repositories need no login. For private ones, **Use GitHub CLI
    login** (when `gh` is logged in) or **Paste a token**: a fine-grained
    personal access token with the repositories you need and Contents:
-   Read-only. A pasted token is saved in the macOS Keychain (Linux: the
-   Secret Service via `secret-tool`), else kept until the server restarts.
-   It is never shown again, written to a file, or put on a command line.
-2. Paste the repository URL (`https://github.com/owner/repo`, a `/tree/<branch>`
-   link, `git@github.com:owner/repo.git` or `owner/repo`) and **Check**:
-   pick the branch and the folder (default `~/pw-dashboard-projects/<owner>-<repo>`;
-   a new or empty folder inside your home folder), then **Clone** (shallow).
+   Read-only. A pasted token is saved in the macOS Keychain (Linux: the Secret
+   Service via `secret-tool`), else kept until the server restarts. It is
+   never shown again, written to a file, or put on a command line.
+2. Paste the repository URL (`https://github.com/owner/repo`, a
+   `/tree/<branch>` link, `git@github.com:owner/repo.git` or `owner/repo`) and
+   **Check**: pick the branch and the folder (default
+   `~/pw-dashboard-projects/<owner>-<repo>`; a new or empty folder inside your
+   home folder), then **Clone** (shallow).
 3. The dashboard finds the `playwright.config.*` files (4 folders deep); with
-   several, choose one. **Install dependencies** runs the project's own
-   package manager from its lockfile (install scripts off unless you untick
-   it), then `playwright install` for the browsers the config uses. Nothing
-   is installed until you click.
-4. **Open project**. Cloned repositories are listed under "Cloned from
-   GitHub", and marked in Recent projects.
+   several, choose one. **Install dependencies** runs the project's package
+   manager from its lockfile (install scripts off unless you untick it), then
+   `playwright install` for the browsers the config uses. Nothing is installed
+   until you click.
+4. **Open project.** Cloned repositories are listed under "Cloned from
+   GitHub" and marked in Recent projects.
 
 Errors (bad URL, no access, rejected token, rate limit, network, clone or
 install failures) say what to do and offer **Retry**.
 
-## What works now
+### The server
 
-- **Run:** Start all; Run failed (the failed tests of the run you are
-  viewing); Run… (projects, tags, files, title filter, workers, retries,
-  headed, environment variables); Run selected (tick tests in Live Execution). One run
-  at a time. The Run… dialog shows the same run as a terminal command
-  (`npx playwright test …`, built by the server from the same checks) with
-  **Copy**; values from `.env.*` files and added variables are masked on
-  screen and fetched only when you copy.
-- **Environment variables:** Run… lists them as key / value rows. The
-  `ENVIRONMENT` row shows the current value, hidden until you reveal it, and
-  can be changed for the run (it also sets `TEST_ENV`). **Add variable**
-  creates new ones for that run only. Values are not saved; the run's record
-  keeps the names. Variables that change how Node or the runner work are
-  refused.
-- **Go-live sign-off:** **Sign-off** (top right) on a finished run shows
-  whether it meets the go-live criteria and lets the QA tester decide GO,
-  GO WITH CONDITIONS or NO-GO, then **Download PDF** or **Print**. The
-  **Sign-off report** page in the sidebar lists every run with its result
-  and sign-off (decision, tester, date), with Sign off… / Update…, PDF and
-  Print per run. Set the tester, approver, product, release and other
-  details, extra fields, the criteria and the report sections per project
-  on that page as well. The PDF is made with the project's own Playwright Chromium; when
-  that is not installed, use Print → Save as PDF.
-- **Watch live:** every screen updates as events arrive over one
-  server-sent-events stream; after a dropped connection it resumes where it
-  left off.
-- **Stop:** like Ctrl+C. Playwright stops scheduling, ends running tests as
-  interrupted and runs teardown; if it is still running after the grace
-  period (Settings, default 10 s) its process group is killed. Results so far
-  are kept. Only the run's own processes are signalled.
-- **Server restarts:** stopping the server leaves a run going; the next start
-  re-attaches to it. A run that ended while no server watched, or crashed,
-  is settled with its results so far.
-- **Every screen:** Overview (KPIs, progress, timeline, status distribution,
-  top failure reasons, workers, results by project, slowest tests), Live
-  Execution, Test Explorer, Failure Analysis, Execution History (filter
-  by environment, project, tag, status and date; trends; compare two runs), Configuration and Settings, in light and dark. Click a
-  test for its attempts, error, source snippet, screenshot, video, trace,
-  steps and output. Stored runs can be replayed with their real timing.
+- **Restart** (bottom of the sidebar) starts the server again on the same port
+  with the current project and any newer build, and reloads the page.
+- **Stop server** asks first, then stops the dashboard and shows the command
+  to start it again.
+- A run in progress keeps going either way, and the next server re-attaches
+  to it. A run that ended while no server watched, or crashed, is settled
+  with its results so far.
 
-**How the reporter is added.** For each run the server writes
-`.pw-dashboard.config.ts` next to your config. It imports your config, keeps
-your reporters, sends the HTML report and `outputDir` to the run's folder and
-appends the pw-dashboard reporter. It is listed in `.git/info/exclude` and
-removed when the run ends.
+## Starting it with your tests
 
-**Security.** The server listens on 127.0.0.1 only and rejects other Host
-headers and cross-origin requests. Run options are checked against the
-discovered projects, files, tags and tests and passed to Playwright as
-arguments without a shell. Configuration is reported through an allowlist;
-secrets in the config never reach the dashboard.
+To have the dashboard running (and open) whenever you run tests locally, start
+it from your Playwright config. `pw-dashboard start` returns as soon as the
+dashboard answers, so keep the `webServer` command alive with
+`tail -f /dev/null`; the dashboard keeps running after the tests end.
 
-### The reporter
+```ts
+// playwright.config.ts
+import { defineConfig } from "@playwright/test";
 
-The reporter writes every run as an NDJSON events file. You can try it on
-any Playwright project:
+const isCI = !!process.env.CI;
+
+export default defineConfig({
+  // Starts the dashboard for this project, or reuses the one already running.
+  webServer: isCI
+    ? undefined
+    : {
+        command: `npx pw-dashboard start --project "${__dirname}" --no-open && tail -f /dev/null`,
+        url: "http://127.0.0.1:4500/api/server",
+        reuseExistingServer: true,
+      },
+  // ...
+});
+```
+
+To open the dashboard in the browser on every run (also when it was already
+running), use a `globalSetup` that opens `http://127.0.0.1:4500` and skips runs
+the dashboard started itself (they have `PW_DASHBOARD_RUN_ID` set).
+
+## How it works
+
+**The reporter is added without editing your config.** For each run the
+server writes `.pw-dashboard.config.ts` next to your config. It imports your
+config, keeps your reporters, sends the HTML report and `outputDir` to the
+run's folder, applies the run's slow motion if one was chosen, and appends the
+pw-dashboard reporter. It is listed in `.git/info/exclude` and removed when
+the run ends.
+
+**Where data is stored.** Runs are in
+`~/.pw-dashboard/projects/<project>-<hash>/runs/<run id>/` (events, runner
+output, screenshots, videos, traces, HTML report), or under
+`PW_DASHBOARD_DATA_DIR`. Dashboard settings (theme, replay, banner) and the
+Run dialog's remembered choices are kept in your browser.
+
+**The reporter on its own** writes every run as an NDJSON events file. You can
+try it on any Playwright project:
 
 ```bash
 npx playwright test --reporter=list,./node_modules/pw-dashboard/dist/reporter.cjs
 ```
 
 Events go to `.pw-dashboard/runs/<run id>.ndjson` in the current folder, or to
-the file in `PW_DASHBOARD_EVENTS_FILE`. `PW_DASHBOARD_STEPS` chooses which steps
-are recorded: `user` (default: `test.step`, `expect`, `pw:api`), `all` or
-`none`. (The `--reporter` flag replaces the reporters in your config; the
-dashboard will add its reporter to them instead.)
+the file in `PW_DASHBOARD_EVENTS_FILE`. `PW_DASHBOARD_STEPS` chooses which
+steps are recorded: `user` (default: `test.step`, `expect`, `pw:api`), `all`
+or `none`. (The `--reporter` flag replaces the reporters in your config; the
+dashboard adds its reporter to them instead.)
+
+## Security
+
+- The server listens on 127.0.0.1 only and rejects other Host headers and
+  cross-origin requests.
+- Run options are checked against the discovered projects, files, tags and
+  tests, and passed to Playwright as arguments without a shell.
+- Configuration is reported through an allowlist; secrets in the config never
+  reach the dashboard.
+- `.env` values reach the page only when you ask (Reveal, Edit, Copy). The
+  Run dialog's command masks them, and runs store variable names, never
+  values.
+- Only the browser kind, process id, start time and headless flag of browser
+  sessions leave the server, never their command lines.
 
 ## Development
 
@@ -238,16 +364,16 @@ node scripts/pw-dashboard.mjs start --project sample-suite   # the command, from
 npm run check:events -- ~/.pw-dashboard/projects/<project>/runs/<run id>/events.ndjson --forbid FAKE-PASSWORD
 ```
 
-`dist/` is not committed: it is built before publishing (`prepublishOnly`).
-Try the package as users get it with `npm pack`, then
-`npm install /path/to/pw-dashboard-<version>.tgz` in a Playwright project.
-
-To slow the sample suite down, start the server with `SLOW_MO=400` in its
-environment and choose "headed" in Run….
-
-`sample-suite/` builds every page with `page.setContent`, so it needs no app
-or network. Its config holds fake credentials on purpose; they must never
-appear in events (`--forbid` checks that).
+- `dist/` is not committed: it is built before publishing (`prepublishOnly`).
+  Try the package as users get it with `npm pack`, then
+  `npm install /path/to/pw-dashboard-<version>.tgz` in a Playwright project.
+- To use a local checkout from another project without publishing, build it
+  and start it with `node /path/to/pw-dashboard/scripts/pw-dashboard.mjs start --project .`.
+- `sample-suite/` builds every page with `page.setContent`, so it needs no app
+  or network. Its config holds fake credentials on purpose; they must never
+  appear in events (`--forbid` checks that). To watch it slowly, choose slow
+  motion and Headed in Run tests (or start the server with `SLOW_MO=400`,
+  which its config reads).
 
 ## License
 
