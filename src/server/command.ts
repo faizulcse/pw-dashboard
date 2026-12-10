@@ -25,21 +25,23 @@ export interface RunCommand {
 
 /**
  * @param run the validated run (args, env, request)
- * @param picked the Run dialog's .env choices with their resolved values
+ * @param picked the Run dialog's .env choices with their resolved values, and the chosen .env file
  * @param reveal include secret values instead of masking them
  */
 export function runCommand(
   run: ValidatedRun,
-  picked: { env: Record<string, string>; choices: FileEnvChoice[] },
+  picked: { env: Record<string, string>; choices: FileEnvChoice[]; file?: { name: string; env: Record<string, string> } },
   project: { dir: string; configFile: string },
   reveal: boolean,
 ): RunCommand {
   // name -> [value, secret]; later entries win, in the order the server applies them.
   const vars = new Map<string, [string, boolean]>();
+  // .env is loaded by the project itself; another chosen file's variables are set one by one.
+  if (picked.file && picked.file.name !== '.env') for (const [k, v] of Object.entries(picked.file.env)) vars.set(k, [v, true]);
   for (const c of picked.choices) {
-    // .env is loaded by the project itself: a ticked one needs nothing.
+    // .env is loaded by the project itself: a ticked one needs nothing, unless the chosen file set it.
     if (!c.include) vars.set(c.key, ['', false]);
-    else if (c.file !== '.env') vars.set(c.key, [picked.env[c.key] ?? '', true]);
+    else if (c.file !== '.env' || vars.has(c.key)) vars.set(c.key, [picked.env[c.key] ?? '', true]);
   }
   for (const k of run.request.envKeys ?? []) vars.set(k, [run.env[k] ?? '', true]);
   if (run.request.environment) {

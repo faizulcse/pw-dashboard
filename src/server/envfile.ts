@@ -199,6 +199,26 @@ export class EnvFiles {
     return files.sort((a, b) => (a === '.env' ? -1 : b === '.env' ? 1 : a.localeCompare(b)));
   }
 
+  /** The project's .env files that exist (names only), for the Run dialog's .env file choice. */
+  fileNames(): string[] {
+    return this.files();
+  }
+
+  /**
+   * Every variable of one .env file for a run (the last definition of each).
+   * Names that cannot be set from the dashboard (ENVIRONMENT, TEST_ENV,
+   * PW_DASHBOARD_*, PATH, NODE_OPTIONS, ...) are left out.
+   */
+  wholeFile(raw: unknown): { name: string; env: Record<string, string> } | undefined {
+    if (raw === undefined || raw === '') return undefined;
+    if (typeof raw !== 'string') throw new EnvFileError('envFile must be a .env file name.');
+    const { name, full } = this.path(raw);
+    if (!fs.existsSync(full)) throw new EnvFileError(`${name} does not exist in the project folder.`, 404);
+    const env: Record<string, string> = {};
+    for (const l of this.read(full)) if (l.key !== undefined && runnable(l.key)) env[l.key] = l.value ?? '';
+    return { name, env };
+  }
+
   /** The variables the Run dialog offers (names only, never values). */
   runList(): { file: string; key: string }[] {
     const settings = this.runSettings();

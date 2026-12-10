@@ -131,7 +131,7 @@ function main(): void {
     process.exit(0);
   };
 
-  const app = createApp({ workspace, webDir, port, startCommand, shutdown, restart });
+  const app = createApp({ workspace, webDir, port, dataRoot, startCommand, shutdown, restart });
   const server = app.listen(port, '127.0.0.1', () => {
     if (workspace.ready) {
       const project = workspace.project;

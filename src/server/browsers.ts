@@ -7,7 +7,8 @@
  * still alive after its run ended, or whose test worker has gone, is "left
  * over" and may be closed from the dashboard. Every other Playwright browser
  * on the machine (playwright-cli, MCP, `npx playwright test` in a terminal)
- * is listed as "other" and is never closed from here.
+ * is listed as "other"; it may be closed too, when the user asks for it.
+ * A browser in use by the run in progress is never closed from here.
  *
  * A browser is identified by pid and start time, so a reused pid is never
  * mistaken for it. Only the browser kind, pid, start time and headless flag
@@ -73,8 +74,11 @@ export function classify(command: string): { kind: BrowserKind; name: string; he
   if (/ms-playwright[/\\]webkit-\d+/.test(command)) return { kind: 'webkit', name: 'WebKit', headless: flagHeadless };
   // Branded channels: launched by Playwright with a pipe and its own profile folder.
   if (/--remote-debugging-pipe/.test(command) && /playwright_chromiumdev_profile/.test(command)) {
-    if (/Microsoft Edge|msedge/i.test(command)) return { kind: 'msedge', name: 'Microsoft Edge', headless: flagHeadless };
-    if (/Google Chrome|google-chrome|chrome/i.test(command)) return { kind: 'chrome', name: 'Google Chrome', headless: flagHeadless };
+    // Match the executable only: Playwright passes Edge-named switches to every Chromium browser
+    // (--disable-edgeupdater, --edge-skip-compat-layer-relaunch, msEdge… features), Chrome included.
+    const exe = command.split(/\s--?[A-Za-z]/)[0];
+    if (/Microsoft Edge|msedge/i.test(exe)) return { kind: 'msedge', name: 'Microsoft Edge', headless: flagHeadless };
+    if (/Google Chrome|google-chrome|chrome/i.test(exe)) return { kind: 'chrome', name: 'Google Chrome', headless: flagHeadless };
   }
   return null;
 }
@@ -179,9 +183,10 @@ export class BrowserTracker {
   }
 
   /**
-   * Closes left-over browsers (those given, matched by pid and start time).
-   * SIGTERM to the browser's process group (its helpers too), SIGKILL after
-   * 3 s if it is still there. Returns the pids it closed.
+   * Closes the browsers given (matched by pid and start time): left-over and
+   * other ones, never one in use by the run in progress. SIGTERM to the
+   * browser's process group (its helpers too), SIGKILL after 3 s if it is
+   * still there. Returns the pids it closed.
    */
   async close(targets: { pid: number; started: string }[], active?: { runId: string; pid?: number }): Promise<number[]> {
     const sessions = await this.list(active);
@@ -189,7 +194,7 @@ export class BrowserTracker {
     const closed: number[] = [];
     for (const want of targets) {
       const s = sessions.find((x) => x.pid === want.pid && x.started === want.started);
-      if (!s || s.status !== 'left-over') continue;
+      if (!s || s.status === 'in-run') continue;
       const ownGroup = procs.get(s.pid)?.pgid === s.pid;
       const signal = (sig: NodeJS.Signals) => {
         try {

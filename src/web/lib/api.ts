@@ -1,4 +1,4 @@
-import type { BrowserSession, ClonedRepo, Discovery, EnvironmentInfo, FolderListing, GitHubAuth, NoProjectStatus, OpenProjectRequest, RecentProject, RemoteJob, RepoInfo, RunListItem, RunMeta, RunRequest, ServerStatus, SetupCommand, SetupJob, SetupStatus } from '../../shared/api';
+import type { AboutInfo, BrowserSession, ClonedRepo, Discovery, EnvironmentInfo, FolderListing, GitHubAuth, NoProjectStatus, OpenProjectRequest, RecentProject, RemoteJob, RepoInfo, RunListItem, RunMeta, RunRequest, ServerStatus, SetupCommand, SetupJob, SetupStatus } from '../../shared/api';
 import type { MonitorEvent } from '../../shared/events';
 import type { Decision, SignoffProfile, SignoffRecord, SignoffSummary } from '../../shared/signoff';
 
@@ -162,12 +162,17 @@ export async function stopServer(): Promise<{ startCommand: string; runKeepsGoin
   return json<{ startCommand: string; runKeepsGoing: boolean }>(await post('/api/server/stop', {}));
 }
 
+/** The dashboard's version and where it runs. */
+export async function getAbout(): Promise<AboutInfo> {
+  return json<AboutInfo>(await fetch('/api/about', { cache: 'no-store' }));
+}
+
 /** Playwright browsers running on this computer. */
 export async function listBrowsers(): Promise<BrowserSession[]> {
   return json<BrowserSession[]>(await fetch('/api/browsers'));
 }
 
-/** Closes browsers left over after a run (pid and start time identify each). */
+/** Closes browsers not in use by the run in progress (pid and start time identify each). */
 export async function closeBrowsers(browsers: { pid: number; started: string }[]): Promise<number[]> {
   return (await json<{ closed: number[] }>(await post('/api/browsers/close', { browsers }))).closed;
 }
@@ -270,6 +275,11 @@ export async function setEnvRun(body: { file: string; key: string; run: boolean 
 /** The .env variables the Run dialog offers (names only). */
 export async function getEnvRunList(): Promise<{ file: string; key: string }[]> {
   return json<{ file: string; key: string }[]>(await fetch('/api/env/run-list', { cache: 'no-store' }));
+}
+
+/** The project's .env files (names only), for the Run dialog's .env file choice. */
+export async function getEnvFileNames(): Promise<string[]> {
+  return json<string[]>(await fetch('/api/env/files', { cache: 'no-store' }));
 }
 
 /** The terminal command for a Run dialog choice; reveal includes the masked values (for Copy). */

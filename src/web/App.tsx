@@ -6,6 +6,7 @@ import {
   FastForward,
   FlaskConical,
   History as HistoryIcon,
+  Info,
   LayoutDashboard,
   ListChecks,
   Moon,
@@ -23,7 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Discovery, RunMeta, RunRequest } from '../shared/api';
+import type { AboutInfo, Discovery, RunMeta, RunRequest } from '../shared/api';
 import { SignoffDialog } from './components/Signoff';
 import { RunDialog, StopDialog } from './components/RunControls';
 import { TestDetail } from './components/TestDetail';
@@ -31,6 +32,7 @@ import { Button, CopyButton, Dialog, Empty, PhaseBadge, Segmented, Select } from
 import {
   ApiError,
   closeBrowsers,
+  getAbout,
   getDiscovery,
   getRun,
   refreshDiscovery,
@@ -43,6 +45,7 @@ import {
 import { ControlContext, type Control } from './lib/control';
 import { cn, formatDateTime } from './lib/format';
 import { useApplyTheme, useBrowsers, useHistory, useReplayedRun, useRunList, useServer, useSettings, useTicker } from './lib/hooks';
+import { About } from './pages/About';
 import { Config } from './pages/Config';
 import { Environment } from './pages/Environment';
 import { SignoffPage } from './pages/SignoffPage';
@@ -66,6 +69,7 @@ const NAV: { id: PageId; label: string; icon: typeof Activity }[] = [
   { id: 'environment', label: 'Environment', icon: Variable },
   { id: 'setup', label: 'Project setup', icon: Wrench },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
+  { id: 'about', label: 'About', icon: Info },
 ];
 
 const OUTCOME_LABEL: Record<string, string> = {
@@ -98,6 +102,19 @@ export function App() {
   const [selected, setSelected] = useState<string | undefined>(() => new URLSearchParams(window.location.search).get('run') ?? undefined);
   const [discovery, setDiscovery] = useState<Discovery>();
   const [toast, setToast] = useState<string>();
+  const [about, setAbout] = useState<{ info?: AboutInfo; error?: string }>({});
+  // Read again when the connection comes back (a restarted server) or the project changes.
+  const aboutKey = `${server.connection}|${server.status?.project.dir ?? ''}`;
+  useEffect(() => {
+    if (!aboutKey.startsWith('open|')) return;
+    let alive = true;
+    getAbout()
+      .then((info) => alive && setAbout({ info }))
+      .catch((e: Error) => alive && setAbout((a) => ({ ...a, error: e.message })));
+    return () => {
+      alive = false;
+    };
+  }, [aboutKey]);
   const [stopOpen, setStopOpen] = useState(false);
   const [signoffOpen, setSignoffOpen] = useState(false);
   const [stopServerOpen, setStopServerOpen] = useState(false);
@@ -305,7 +322,7 @@ export function App() {
 
   const page = NAV.find((n) => n.id === route.page)!;
   // Pages about the project rather than one run: no run badge, picker or replay in the header.
-  const runHeader = route.page !== 'signoff' && route.page !== 'environment' && route.page !== 'setup';
+  const runHeader = route.page !== 'signoff' && route.page !== 'environment' && route.page !== 'setup' && route.page !== 'about';
   const props = state && selected ? { state, runId: selected, now, openTest: setTestId, go, param: route.param } : null;
   const grace = current?.request.stopGraceSeconds ?? settings.stopGraceSeconds;
 
@@ -367,6 +384,9 @@ export function App() {
               {connectionLabel}
             </div>
             {server.status && <div>Playwright {server.status.project.playwrightVersion}</div>}
+            <a href="#/about" className="block hover:text-ink hover:underline" title="Version and server details">
+              {about.info ? `${about.info.name} v${about.info.version}` : 'About pw-dashboard'}
+            </a>
             <div className="mt-2 flex flex-wrap gap-1.5">
               <button
                 onClick={() => void restart()}
@@ -512,6 +532,8 @@ export function App() {
           <main className="flex-1 overflow-y-auto p-5">
             {route.page === 'settings' ? (
               <Settings settings={settings} update={updateSettings} />
+            ) : route.page === 'about' ? (
+              <About about={about.info} error={about.error} />
             ) : route.page === 'environment' ? (
               <Environment projectDir={server.status?.project.dir} />
             ) : route.page === 'setup' ? (

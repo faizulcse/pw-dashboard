@@ -33,6 +33,12 @@ export interface RunRequest {
    * is set empty for the run. Names only; values are never stored.
    */
   fileEnv?: { file: string; key: string; include: boolean }[];
+  /**
+   * A .env file (.env or .env.<name>) whose variables the run gets, all of
+   * them (read by the server). fileEnv choices and `env` win over it. The name
+   * only is stored; values never are.
+   */
+  envFile?: string;
   /** Seconds between the stop signal and killing the runner (1–120). */
   stopGraceSeconds?: number;
 }
@@ -98,6 +104,30 @@ export interface ServerStatus {
   discovery?: { at: number; tests: number; error?: string };
 }
 
+/** GET /api/about: the dashboard's version and where it runs. */
+export interface AboutInfo {
+  name: string;
+  version: string;
+  description?: string;
+  license?: string;
+  author?: string;
+  homepage?: string;
+  issues?: string;
+  server: {
+    pid: number;
+    startedAt: number;
+    url: string;
+    /** Where the dashboard keeps runs, history and settings. */
+    dataDir: string;
+    /** The folder pw-dashboard runs from (its install). */
+    installDir: string;
+    node: string;
+    platform: string;
+    arch: string;
+  };
+  project?: ProjectInfo;
+}
+
 /** /api/status before a project was chosen (first start). */
 export interface NoProjectStatus {
   noProject: true;
@@ -117,8 +147,8 @@ export interface BrowserSession {
   headless: boolean;
   /**
    * in-run: used by the run in progress. left-over: opened by a run of this
-   * project and still running after it (may be closed). other: not opened by
-   * this dashboard (never closed from here).
+   * project and still running after it. other: not opened by this dashboard
+   * (playwright-cli, MCP, a terminal run). Left-over and other ones may be closed.
    */
   status: 'in-run' | 'left-over' | 'other';
   runId?: string;

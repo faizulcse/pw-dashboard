@@ -24,11 +24,11 @@ import {
   type RunRequest,
 } from '../../shared/api';
 import type { RunState } from '../../shared/run-state';
-import { getEnvRunList, getEnvironment, getRunCommand, reportUrl } from '../lib/api';
+import { getEnvFile, getEnvFileNames, getEnvRunList, getEnvironment, getRunCommand, reportUrl } from '../lib/api';
 import { useControl } from '../lib/control';
 import { cn } from '../lib/format';
 import type { Settings } from '../lib/hooks';
-import { Button, Dialog, Input } from './ui';
+import { Button, Dialog, Input, Select } from './ui';
 
 const FAILING = new Set(['failed', 'timedOut', 'interrupted']);
 
@@ -212,6 +212,9 @@ function Checks({
 
 const ENVIRONMENTS = ['local', 'test', 'staging', 'production'];
 
+/** The .env file choice meaning "the variables picked on the Environment page" (not a file name: those start with a dot). */
+const PICKED = '@picked';
+
 export function RunDialog({
   open,
   onClose,
@@ -237,6 +240,8 @@ export function RunDialog({
   const [revealed, setRevealed] = useState(false);
   const [envRows, setEnvRows] = useState<EnvRow[]>([]);
   const [fileVars, setFileVars] = useState<FileVar[] | null>(null);
+  const [envFile, setEnvFile] = useState('');
+  const [envFileNames, setEnvFileNames] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -253,15 +258,12 @@ export function RunDialog({
     setEnvRows(Object.entries(prefill?.env ?? {}).map(([key, value], i) => ({ id: i + 1, key, value, hidden: true })));
     setCurrent(null);
     setFileVars(null);
+    // A repeated run keeps its choice; a new one starts with the Environment page's picks (as before).
+    setEnvFile(prefill?.envFile ?? (!prefill || prefill.fileEnv?.length ? PICKED : ''));
     let alive = true;
-    // Enabled on the Environment page; ticked unless the run being repeated left one out.
-    getEnvRunList()
-      .then((list) => {
-        if (!alive) return;
-        const before = new Map((prefill?.fileEnv ?? []).map((c) => [`${c.file}\0${c.key}`, c.include]));
-        setFileVars(list.map((v) => ({ ...v, include: before.get(`${v.file}\0${v.key}`) ?? true })));
-      })
-      .catch(() => alive && setFileVars([]));
+    getEnvFileNames()
+      .then((names) => alive && setEnvFileNames(names))
+      .catch(() => alive && setEnvFileNames([]));
     getEnvironment()
       .then((info) => {
         if (!alive) return;
@@ -273,6 +275,27 @@ export function RunDialog({
       alive = false;
     };
   }, [open, prefill]);
+
+  // The variable list: none; the ones enabled on the Environment page; or a chosen .env file's own
+  // (so no other file's value wins over it). Ticked unless the repeated run left one out.
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    setFileVars(null);
+    const before = new Map((prefill?.fileEnv ?? []).map((c) => [`${c.file}\0${c.key}`, c.include]));
+    const list: Promise<{ file: string; key: string }[]> =
+      envFile === ''
+        ? Promise.resolve([])
+        : envFile === PICKED
+          ? getEnvRunList()
+          : getEnvFile(envFile).then((v) => v.entries.filter((e) => e.run !== null).map((e) => ({ file: envFile, key: e.key })));
+    list
+      .then((vars) => alive && setFileVars(vars.map((v) => ({ ...v, include: before.get(`${v.file}\0${v.key}`) ?? true }))))
+      .catch(() => alive && setFileVars([]));
+    return () => {
+      alive = false;
+    };
+  }, [open, prefill, envFile]);
 
   const matching = useMemo(() => {
     if (!d) return 0;
@@ -309,6 +332,24 @@ export function RunDialog({
     ...(envOverride && { environment: envOverride }),
     ...(Object.keys(extraEnv).length && { env: extraEnv }),
     ...(fileVars?.length && { fileEnv: fileVars }),
+    ...(envFile && envFile !== PICKED && { envFile }),
+  };
+  const envOf = (file: string) => {
+    const name = /^\.env\.(.+)$/.exec(file)?.[1];
+    return name && ENVIRONMENT_NAME.test(name) ? name : undefined;
+  };
+  // .env.<name> also sets ENVIRONMENT (and TEST_ENV) to <name>: projects that load .env.${TEST_ENV} then read
+  // the same file. Leaving that file puts back the current value, unless ENVIRONMENT was edited since.
+  const chooseEnvFile = (file: string) => {
+    const was = envOf(envFile);
+    const name = envOf(file);
+    setEnvFile(file);
+    if (name) {
+      setEnvironment(name);
+      setRevealed(true);
+    } else if (was && environment.trim() === was) {
+      setEnvironment(current?.value ?? '');
+    }
   };
 
   return (
@@ -388,8 +429,36 @@ export function RunDialog({
             />
           </label>
         </div>
+        {(envFileNames.length > 0 || (envFile && envFile !== PICKED)) && (
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-medium text-ink-2">.env file</span>
+            <Select
+              label=".env file for this run"
+              value={envFile}
+              onChange={chooseEnvFile}
+              options={[
+                { value: '', label: 'None: the project loads its own' },
+                { value: PICKED, label: 'Variables picked on the Environment page' },
+                ...[...new Set([...envFileNames, ...(envFile && envFile !== PICKED ? [envFile] : [])])].map((f) => ({ value: f, label: f })),
+              ]}
+              className="w-full font-mono"
+            />
+            <span className="mt-1 block text-xs text-ink-2">
+              {envFile === ''
+                ? 'No variables from .env files are set for this run; the project loads its own as usual.'
+                : envFile === PICKED
+                  ? 'The run gets the variables ticked below, as enabled on the Environment page.'
+                  : `The run gets the variables of ${envFile} ticked below${envOf(envFile) ? `, and ENVIRONMENT / TEST_ENV ${envOf(envFile)}` : ''}. Variables added below win over it.`}
+            </span>
+          </label>
+        )}
         {fileVars && fileVars.length > 0 && (
-          <FileVariables vars={fileVars} setVars={setFileVars} overridden={new Set(Object.keys(extraEnv))} />
+          <FileVariables
+            vars={fileVars}
+            setVars={setFileVars}
+            overridden={new Set(Object.keys(extraEnv))}
+            file={envFile && envFile !== PICKED ? envFile : undefined}
+          />
         )}
         <EnvironmentVariables
           value={environment}
@@ -485,14 +554,24 @@ interface FileVar {
   include: boolean;
 }
 
-/** The variables enabled on the Environment page: tick the ones this run gets. */
-function FileVariables({ vars, setVars, overridden }: { vars: FileVar[]; setVars: (v: FileVar[]) => void; overridden: Set<string> }) {
+/** The chosen .env file's variables, or those enabled on the Environment page: tick the ones this run gets. */
+function FileVariables({
+  vars,
+  setVars,
+  overridden,
+  file,
+}: {
+  vars: FileVar[];
+  setVars: (v: FileVar[]) => void;
+  overridden: Set<string>;
+  file?: string;
+}) {
   const on = vars.filter((v) => v.include).length;
   const toggle = (i: number, include: boolean) => setVars(vars.map((v, j) => (j === i ? { ...v, include } : v)));
   return (
     <fieldset>
       <legend className="mb-1.5 flex w-full items-center gap-2 text-xs font-medium text-ink-2">
-        Variables from .env files
+        Variables from {file ?? '.env files'}
         <span className="font-normal tabular">
           ({on} of {vars.length} on)
         </span>
@@ -533,7 +612,8 @@ function FileVariables({ vars, setVars, overridden }: { vars: FileVar[]; setVars
         ))}
       </div>
       <p className="mt-1 text-xs text-ink-2">
-        Unticked variables are left empty for this run. Choose which variables are listed on the Environment page.
+        Unticked variables are left empty for this run.
+        {file ? '' : ' Choose which variables are listed on the Environment page.'}
       </p>
     </fieldset>
   );

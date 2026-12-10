@@ -20,7 +20,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import type { ServerStatus, StreamMessage } from '../shared/api';
+import type { AboutInfo, ServerStatus, StreamMessage } from '../shared/api';
 import type { MonitorEvent } from '../shared/events';
 import { markIncomplete, reduceEvents } from '../shared/run-state';
 import { SignoffError, evaluate, validateProfile, validateSignoff, type SignoffSummary } from '../shared/signoff';
@@ -53,6 +53,8 @@ export interface AppOptions {
   workspace: Workspace;
   webDir: string;
   port: number;
+  /** Where the dashboard keeps its data (runs, history, settings). */
+  dataRoot: string;
   /** The command that starts this server again. */
   startCommand: () => string;
   /** Stops the server (not a run in progress). */
@@ -153,6 +155,10 @@ export function createApp(opts: AppOptions): express.Express {
   app.get(
     '/api/env/run-list',
     envRoute(() => envFiles.runList()),
+  );
+  app.get(
+    '/api/env/files',
+    envRoute(() => envFiles.fileNames()),
   );
   app.post(
     '/api/env/run',
@@ -266,10 +272,45 @@ export function createApp(opts: AppOptions): express.Express {
     res.on('finish', () => setTimeout(opts.restart, 100));
   });
 
+  // The dashboard's version and where it runs (About page). The package.json is the install's own:
+  // webDir is <install>/dist/web. Read once; it does not change while the server runs.
+  const installDir = path.resolve(opts.webDir, '..', '..');
+  const pkg = (() => {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(installDir, 'package.json'), 'utf8')) as Record<string, unknown>;
+    } catch {
+      return {} as Record<string, unknown>;
+    }
+  })();
+  const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+  app.get('/api/about', (_req, res) => {
+    const about: AboutInfo = {
+      name: text(pkg.name) ?? 'pw-dashboard',
+      version: text(pkg.version) ?? 'unknown',
+      description: text(pkg.description),
+      license: text(pkg.license),
+      author: text(pkg.author),
+      homepage: text(pkg.homepage),
+      issues: text((pkg.bugs as { url?: unknown } | undefined)?.url),
+      server: {
+        pid: process.pid,
+        startedAt: Math.round(Date.now() - process.uptime() * 1000),
+        url: `http://127.0.0.1:${opts.port}`,
+        dataDir: opts.dataRoot,
+        installDir,
+        node: process.version,
+        platform: process.platform,
+        arch: process.arch,
+      },
+      ...(ws.ready && { project: ws.manager.status().project }),
+    };
+    res.json(about);
+  });
+
   /** Which server process answers (the page waits for a new one after a restart). */
   app.get('/api/server', (_req, res) => void res.json({ pid: process.pid, startedAt: Math.round(Date.now() - process.uptime() * 1000) }));
 
-  // Playwright browsers on this machine; left-over ones of this project's runs can be closed.
+  // Playwright browsers on this machine; any but those the run in progress uses can be closed.
   app.get('/api/browsers', async (_req, res) => {
     res.json(await ws.manager.browsers.list(ws.manager.activeRun()));
   });
@@ -286,7 +327,7 @@ export function createApp(opts: AppOptions): express.Express {
       );
     if (!valid) return void res.status(400).json({ error: 'browsers must be a list of { pid, started }' });
     const closed = await ws.manager.browsers.close(list as { pid: number; started: string }[], ws.manager.activeRun());
-    if (!closed.length) return void res.status(409).json({ error: 'nothing to close: only browsers left over after a run can be closed' });
+    if (!closed.length) return void res.status(409).json({ error: 'nothing to close: the browser has gone, or the run in progress uses it' });
     res.json({ closed });
   });
 
@@ -339,10 +380,14 @@ export function createApp(opts: AppOptions): express.Express {
 
   /** Validates a Run dialog request; .env choices are resolved here, so values never pass through the page. */
   const prepareRun = (raw: unknown, discovery: NonNullable<typeof ws.discovery>) => {
-    const { fileEnv, ...body } = (raw ?? {}) as Record<string, unknown>;
+    const { fileEnv, envFile, ...body } = (raw ?? {}) as Record<string, unknown>;
     let picked: ReturnType<EnvFiles['resolve']>;
+    let whole: ReturnType<EnvFiles['wholeFile']>;
     try {
-      picked = envFiles.resolve(fileEnv);
+      whole = envFiles.wholeFile(envFile);
+      // With a .env file chosen, only its own variables can be ticked: another file's value would win over it.
+      const own = whole && Array.isArray(fileEnv) ? fileEnv.filter((c: { file?: unknown }) => c?.file === whole!.name) : fileEnv;
+      picked = envFiles.resolve(own);
     } catch (e) {
       if (e instanceof EnvFileError) throw new RequestError(e.message);
       throw e;
@@ -350,12 +395,11 @@ export function createApp(opts: AppOptions): express.Express {
     const run = validateRunRequest(body, discovery, (runId) =>
       ws.manager.store.exists(runId) ? failingTestIds(readEvents(ws.manager.store.eventsFile(runId))) : null,
     );
-    if (picked.choices.length) {
-      // The dialog's own rows and ENVIRONMENT win over the file's values.
-      run.env = { ...picked.env, ...run.env };
-      run.request = { ...run.request, fileEnv: picked.choices };
-    }
-    return { run, picked };
+    // Lowest first: the chosen .env file, then the ticked .env variables, then the dialog's own rows and ENVIRONMENT.
+    run.env = { ...whole?.env, ...picked.env, ...run.env };
+    if (picked.choices.length) run.request = { ...run.request, fileEnv: picked.choices };
+    if (whole) run.request = { ...run.request, envFile: whole.name };
+    return { run, picked: { ...picked, file: whole } };
   };
 
   // The equivalent terminal command, for the Run dialog. Secret values are masked unless reveal is true (Copy).
