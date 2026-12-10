@@ -124,10 +124,12 @@ install failures) say what to do and offer **Retry**.
   refused.
 - **Go-live sign-off:** **Sign-off** (top right) on a finished run shows
   whether it meets the go-live criteria and lets the QA tester decide GO,
-  GO WITH CONDITIONS or NO-GO, then **Download PDF** or **Print**. Set the
-  tester, approver, product, release and other details, extra fields, the
-  criteria and the report sections per project in Settings → Sign-off
-  report. The PDF is made with the project's own Playwright Chromium; when
+  GO WITH CONDITIONS or NO-GO, then **Download PDF** or **Print**. The
+  **Sign-off report** page in the sidebar lists every run with its result
+  and sign-off (decision, tester, date), with Sign off… / Update…, PDF and
+  Print per run. Set the tester, approver, product, release and other
+  details, extra fields, the criteria and the report sections per project
+  on that page as well. The PDF is made with the project's own Playwright Chromium; when
   that is not installed, use Print → Save as PDF.
 - **Watch live:** every screen updates as events arrive over one
   server-sent-events stream; after a dropped connection it resumes where it

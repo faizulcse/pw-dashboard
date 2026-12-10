@@ -4,6 +4,11 @@
 
 ### Added
 
+- Sign-off report page (sidebar): every run with its result and sign-off
+  (decision, tester, date), with Sign off… / Update…, PDF and Print per
+  run, and the project's sign-off defaults and criteria (moved here from
+  Settings). Its header and the Environment page's leave out the run
+  picker, run badge and replay controls.
 - Run dialog: the equivalent terminal command (`npx playwright test …`
   with its variables), updated as options change, with Copy. Secret
   values are masked on screen and fetched only for the copy.

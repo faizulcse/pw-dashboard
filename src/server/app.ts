@@ -23,7 +23,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import type { ServerStatus, StreamMessage } from '../shared/api';
 import type { MonitorEvent } from '../shared/events';
 import { markIncomplete, reduceEvents } from '../shared/run-state';
-import { SignoffError, evaluate, validateProfile, validateSignoff } from '../shared/signoff';
+import { SignoffError, evaluate, validateProfile, validateSignoff, type SignoffSummary } from '../shared/signoff';
 import { ProjectError } from './project';
 import { ConflictError } from './runner';
 import { RUN_ID, isInside } from './store';
@@ -399,6 +399,16 @@ export function createApp(opts: AppOptions): express.Express {
     } catch (e) {
       res.status(e instanceof SignoffError ? 400 : 500).json({ error: (e as Error).message });
     }
+  });
+
+  // Every run's sign-off, for the Sign-off report page.
+  app.get('/api/signoffs', (_req, res) => {
+    const out: SignoffSummary[] = [];
+    for (const r of ws.manager.store.list()) {
+      const rec = readRecord(ws.manager.store.dir(r.runId));
+      if (rec) out.push({ runId: r.runId, decision: rec.decision, recommendation: rec.recommendation, signedAt: rec.signedAt, tester: rec.profile?.tester ?? '' });
+    }
+    res.json(out);
   });
 
   app.get('/api/runs/:id/signoff', (req, res) => {

@@ -246,8 +246,8 @@ function sameDetails(a: SignoffProfile, b: SignoffProfile): boolean {
   return strip(a) === strip(b);
 }
 
-const DECISION_ICON: Record<Decision, typeof CircleCheck> = { go: CircleCheck, 'go-with-conditions': CircleAlert, 'no-go': CircleX };
-const DECISION_COLOR: Record<Decision, string> = {
+export const DECISION_ICON: Record<Decision, typeof CircleCheck> = { go: CircleCheck, 'go-with-conditions': CircleAlert, 'no-go': CircleX };
+export const DECISION_COLOR: Record<Decision, string> = {
   go: 'var(--st-passed)',
   'go-with-conditions': 'var(--st-flaky)',
   'no-go': 'var(--st-failed)',
@@ -404,7 +404,7 @@ export function SignoffDialog({ open, onClose, runId }: { open: boolean; onClose
                 {recommendation === 'go' ? <CircleCheck size={12} style={{ color: DECISION_COLOR.go }} /> : <CircleX size={12} style={{ color: DECISION_COLOR['no-go'] }} />}
                 {recommendation === 'go' ? 'GO' : 'NO-GO'}
               </span>
-              <a href="#/settings" onClick={onClose} className="ml-auto font-normal text-accent-ink hover:underline">
+              <a href="#/signoff" onClick={onClose} className="ml-auto font-normal text-accent-ink hover:underline">
                 Change criteria
               </a>
             </div>

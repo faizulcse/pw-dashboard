@@ -27392,6 +27392,14 @@ function createApp(opts) {
       res.status(e instanceof SignoffError ? 400 : 500).json({ error: e.message });
     }
   });
+  app.get("/api/signoffs", (_req, res) => {
+    const out = [];
+    for (const r of ws.manager.store.list()) {
+      const rec = readRecord(ws.manager.store.dir(r.runId));
+      if (rec) out.push({ runId: r.runId, decision: rec.decision, recommendation: rec.recommendation, signedAt: rec.signedAt, tester: rec.profile?.tester ?? "" });
+    }
+    res.json(out);
+  });
   app.get("/api/runs/:id/signoff", (req, res) => {
     const id = runParam(req, res);
     if (!id) return;

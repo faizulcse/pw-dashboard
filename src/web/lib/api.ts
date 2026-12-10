@@ -1,6 +1,6 @@
 import type { BrowserSession, ClonedRepo, Discovery, EnvironmentInfo, FolderListing, GitHubAuth, NoProjectStatus, OpenProjectRequest, RecentProject, RemoteJob, RepoInfo, RunListItem, RunMeta, RunRequest, ServerStatus } from '../../shared/api';
 import type { MonitorEvent } from '../../shared/events';
-import type { Decision, SignoffProfile, SignoffRecord } from '../../shared/signoff';
+import type { Decision, SignoffProfile, SignoffRecord, SignoffSummary } from '../../shared/signoff';
 
 export class ApiError extends Error {
   constructor(
@@ -116,6 +116,11 @@ export async function saveSignoffProfile(profile: SignoffProfile): Promise<Signo
 }
 
 /** The run's sign-off, or null when it has none. */
+/** Every run's sign-off (runs not signed off are left out). */
+export async function listSignoffs(): Promise<SignoffSummary[]> {
+  return json<SignoffSummary[]>(await fetch('/api/signoffs', { cache: 'no-store' }));
+}
+
 export async function getSignoff(runId: string): Promise<SignoffRecord | null> {
   return json<SignoffRecord | null>(await fetch(`/api/runs/${encodeURIComponent(runId)}/signoff`));
 }

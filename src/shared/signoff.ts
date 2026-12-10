@@ -47,6 +47,15 @@ export type Decision = 'go' | 'go-with-conditions' | 'no-go';
 export type Recommendation = 'go' | 'no-go';
 
 /** A sign-off of one run, saved in the run's folder. */
+/** One run's sign-off, for the Sign-off report list. */
+export interface SignoffSummary {
+  runId: string;
+  decision: Decision;
+  recommendation: Recommendation;
+  signedAt: number;
+  tester: string;
+}
+
 export interface SignoffRecord {
   runId: string;
   decision: Decision;

@@ -45,6 +45,7 @@ import { cn, formatDateTime } from './lib/format';
 import { useApplyTheme, useBrowsers, useHistory, useReplayedRun, useRunList, useServer, useSettings, useTicker } from './lib/hooks';
 import { Config } from './pages/Config';
 import { Environment } from './pages/Environment';
+import { SignoffPage } from './pages/SignoffPage';
 import { Explorer } from './pages/Explorer';
 import { Failures } from './pages/Failures';
 import { History } from './pages/History';
@@ -59,6 +60,7 @@ const NAV: { id: PageId; label: string; icon: typeof Activity }[] = [
   { id: 'explorer', label: 'Test Explorer', icon: ListChecks },
   { id: 'failures', label: 'Failure Analysis', icon: TriangleAlert },
   { id: 'history', label: 'Execution History', icon: HistoryIcon },
+  { id: 'signoff', label: 'Sign-off report', icon: FileCheck2 },
   { id: 'config', label: 'Configuration', icon: SlidersHorizontal },
   { id: 'environment', label: 'Environment', icon: Variable },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
@@ -300,6 +302,8 @@ export function App() {
   );
 
   const page = NAV.find((n) => n.id === route.page)!;
+  // Pages about the project rather than one run: no run badge, picker or replay in the header.
+  const runHeader = route.page !== 'signoff' && route.page !== 'environment';
   const props = state && selected ? { state, runId: selected, now, openTest: setTestId, go, param: route.param } : null;
   const grace = current?.request.stopGraceSeconds ?? settings.stopGraceSeconds;
 
@@ -386,12 +390,12 @@ export function App() {
             <div className="mr-auto min-w-0">
               <div className="flex items-center gap-3">
                 <h1 className="text-lg font-semibold">{page.label}</h1>
-                {state && <PhaseBadge phase={state.phase} />}
+                {runHeader && state && <PhaseBadge phase={state.phase} />}
               </div>
-              {state && <div className="mt-0.5 font-mono text-xs text-ink-2">Execution ID: {state.runId}</div>}
+              {runHeader && state && <div className="mt-0.5 font-mono text-xs text-ink-2">Execution ID: {state.runId}</div>}
             </div>
 
-            {runs.length > 0 && (
+            {runHeader && runs.length > 0 && (
               <Select
                 label="Run"
                 value={selected ?? ''}
@@ -411,7 +415,7 @@ export function App() {
               </span>
             )}
 
-            {replay && (
+            {runHeader && replay && (
               <div className="flex items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-1.5 py-1">
                 <button
                   onClick={replay.playing ? replay.pause : replay.play}
@@ -438,7 +442,7 @@ export function App() {
               </div>
             )}
 
-            {state && selected && (
+            {runHeader && state && selected && (
               <button
                 onClick={() => setSignoffOpen(true)}
                 disabled={busy && selected === current?.runId}
@@ -468,7 +472,7 @@ export function App() {
             </div>
           )}
 
-          {!waiting && state && selected && route.page !== 'settings' && route.page !== 'environment' && route.page !== 'history' && (
+          {!waiting && state && selected && route.page !== 'settings' && route.page !== 'environment' && route.page !== 'signoff' && route.page !== 'history' && (
             <ModeBanner
               live={viewingLive && busy}
               startedAt={state.startTime}
@@ -508,6 +512,15 @@ export function App() {
               <Settings settings={settings} update={updateSettings} />
             ) : route.page === 'environment' ? (
               <Environment projectDir={server.status?.project.dir} />
+            ) : route.page === 'signoff' ? (
+              <SignoffPage
+                runs={runs}
+                runningId={busy ? current?.runId : undefined}
+                onOpenRun={(id) => {
+                  setSelected(id);
+                  go('overview');
+                }}
+              />
             ) : route.page === 'history' ? (
               <History
                 entries={entries}
