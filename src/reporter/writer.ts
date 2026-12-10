@@ -54,6 +54,6 @@ export class EventWriter {
     this.failed = true;
     this.close();
     const reason = error instanceof Error ? error.message : String(error);
-    process.stderr.write(`[pw-monitor] cannot write events to ${this.file}: ${reason}. Live monitoring is off for this run.\n`);
+    process.stderr.write(`[pw-dashboard] cannot write events to ${this.file}: ${reason}. Live monitoring is off for this run.\n`);
   }
 }

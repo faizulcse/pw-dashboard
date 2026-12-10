@@ -73,7 +73,7 @@ export function createApp(opts: AppOptions): express.Express {
 
   const hosts = new Set([`127.0.0.1:${opts.port}`, `localhost:${opts.port}`, `[::1]:${opts.port}`]);
   app.use((req: Request, res: Response, next: NextFunction) => {
-    if (!hosts.has(req.headers.host ?? '')) return void res.status(403).send('pw-monitor only answers on 127.0.0.1');
+    if (!hosts.has(req.headers.host ?? '')) return void res.status(403).send('pw-dashboard only answers on 127.0.0.1');
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       const origin = req.headers.origin;
       if (origin && !hosts.has(origin.replace(/^https?:\/\//, ''))) return void res.status(403).json({ error: 'cross-origin request' });
@@ -176,7 +176,7 @@ export function createApp(opts: AppOptions): express.Express {
         res.json(await fn(req));
       } catch (e) {
         if (e instanceof RemoteError) return void res.status(e.status).json({ error: e.message });
-        console.error(`[pw-monitor] ${(e as Error).stack}`);
+        console.error(`[pw-dashboard] ${(e as Error).stack}`);
         res.status(500).json({ error: (e as Error).message });
       }
     };

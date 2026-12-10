@@ -19,7 +19,7 @@ export interface Settings {
 }
 
 const DEFAULTS: Settings = { theme: 'system', replaySpeed: 1, stopGraceSeconds: 10, autoplay: true };
-const KEY = 'pw-monitor.settings';
+const KEY = 'pw-dashboard.settings';
 const listeners = new Set<() => void>();
 let cached: Settings | null = null;
 

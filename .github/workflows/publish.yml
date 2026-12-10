@@ -1,0 +1,40 @@
+name: Publish to npm
+
+# Runs when a GitHub release is published (tag v<version>, matching package.json).
+# Uses npm trusted publishing (OIDC): no npm token is stored in the repository.
+# Set it up once on npmjs.com: package settings -> Trusted publisher -> GitHub
+# Actions, this repository, workflow file publish.yml.
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+          cache: npm
+      # Trusted publishing needs npm 11.5.1 or newer.
+      - run: npm install --global npm@latest
+      - run: npm ci
+      - name: Tag matches package.json
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          test "v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME does not match package.json $v"; exit 1; }
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Smoke test of the packed package
+        run: |
+          npm pack
+          node tools/smoke.mjs pw-dashboard-*.tgz
+      - run: npm publish --provenance --access public

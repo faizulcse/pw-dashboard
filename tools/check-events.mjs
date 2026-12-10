@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Validates a pw-monitor events file (NDJSON) and prints a summary.
+// Validates a pw-dashboard events file (NDJSON) and prints a summary.
 //
 //   node tools/check-events.mjs <events.ndjson> [--forbid TEXT]... [--allow-incomplete] [--expect-status STATUS]
 //

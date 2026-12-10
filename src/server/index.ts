@@ -1,7 +1,7 @@
 /**
- * pw-monitor server.
+ * pw-dashboard server.
  *
- *   node dist/server.cjs [--project <playwright project folder>] [--config <file>] [--port 4400] [--data-dir <dir>]
+ *   node dist/server.cjs [--project <playwright project folder>] [--config <file>] [--port 4500] [--data-dir <dir>]
  *
  * Without --project it opens the current folder when that holds a
  * playwright.config.*, else the project used last; with neither, the
@@ -31,10 +31,10 @@ function parseArgs(argv: string[]): Record<string, string> {
 function main(): void {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
-    console.log('usage: pw-monitor [--project <dir>] [--config <file>] [--port 4400] [--data-dir <dir>]');
+    console.log('usage: pw-dashboard [--project <dir>] [--config <file>] [--port 4500] [--data-dir <dir>]');
     return;
   }
-  const port = Number(args.port ?? process.env.PW_MONITOR_PORT ?? 4400);
+  const port = Number(args.port ?? process.env.PW_DASHBOARD_PORT ?? 4500);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`bad --port: ${args.port}`);
 
   const dataRoot = path.resolve(args['data-dir'] ?? defaultDataRoot());
@@ -54,19 +54,20 @@ function main(): void {
       }
     })();
     if (cwdHasConfig) workspace.open(process.cwd(), args.config);
-    else if (!workspace.openLast()) console.log('[pw-monitor] no project yet: choose one in the dashboard');
+    else if (!workspace.openLast()) console.log('[pw-dashboard] no project yet: choose one in the dashboard');
   }
 
   // How to start this server again, shown after "Stop server" in the dashboard.
-  const launcher = path.join(here, '..', 'scripts', 'pw-monitor.mjs');
+  const launcher = path.join(here, '..', 'scripts', 'pw-dashboard.mjs');
   const quote = (s: string) => (/^[\w./~@:+-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`);
+  // Installed from npm (node_modules or the npx cache): the package's command; else the script in this checkout.
+  const fromNpm = launcher.split(path.sep).includes('node_modules');
   const startCommand = () =>
     [
-      'node',
-      quote(launcher),
+      ...(fromNpm ? ['npx', 'pw-dashboard'] : ['node', quote(launcher)]),
       'start',
       ...(workspace.ready ? ['--project', quote(workspace.project.dir)] : []),
-      ...(port !== 4400 ? ['--port', String(port)] : []),
+      ...(port !== 4500 ? ['--port', String(port)] : []),
     ].join(' ');
 
   const pidFile = path.join(dataRoot, `server-${port}.pid`);
@@ -88,7 +89,7 @@ function main(): void {
     stopping = true;
     // A run in progress is left running; the next start re-attaches to it.
     if (ownsPidFile()) fs.rmSync(pidFile, { force: true });
-    console.log('[pw-monitor] server stopped');
+    console.log('[pw-dashboard] server stopped');
     stopListening();
     process.exit(0);
   };
@@ -116,7 +117,7 @@ function main(): void {
       detached: true,
       stdio: ['ignore', out, out],
       shell: false,
-      env: { ...process.env, PW_MONITOR_RESTARTED: '1' },
+      env: { ...process.env, PW_DASHBOARD_RESTARTED: '1' },
     });
     child.unref();
     if (child.pid && (ownsPidFile() || !fs.existsSync(pidFile))) {
@@ -126,7 +127,7 @@ function main(): void {
         // status still works over HTTP
       }
     }
-    console.log(`[pw-monitor] restarting: new server pid ${child.pid}`);
+    console.log(`[pw-dashboard] restarting: new server pid ${child.pid}`);
     process.exit(0);
   };
 
@@ -134,19 +135,19 @@ function main(): void {
   const server = app.listen(port, '127.0.0.1', () => {
     if (workspace.ready) {
       const project = workspace.project;
-      console.log(`[pw-monitor] ${project.name} (${path.relative(project.dir, project.configFile)}) · Playwright ${project.playwrightVersion}`);
+      console.log(`[pw-dashboard] ${project.name} (${path.relative(project.dir, project.configFile)}) · Playwright ${project.playwrightVersion}`);
     }
-    console.log(`[pw-monitor] dashboard: http://127.0.0.1:${port}`);
-    console.log(`[pw-monitor] data folder: ${dataRoot}`);
+    console.log(`[pw-dashboard] dashboard: http://127.0.0.1:${port}`);
+    console.log(`[pw-dashboard] data folder: ${dataRoot}`);
   });
   // After a restart the old server may hold the port a moment longer.
-  let portTries = process.env.PW_MONITOR_RESTARTED === '1' ? 40 : 0;
+  let portTries = process.env.PW_DASHBOARD_RESTARTED === '1' ? 40 : 0;
   server.on('error', (e: NodeJS.ErrnoException) => {
     if (e.code === 'EADDRINUSE' && portTries-- > 0) {
       setTimeout(() => server.listen(port, '127.0.0.1'), 250);
       return;
     }
-    console.error(e.code === 'EADDRINUSE' ? `[pw-monitor] port ${port} is in use (pass --port)` : `[pw-monitor] ${e.message}`);
+    console.error(e.code === 'EADDRINUSE' ? `[pw-dashboard] port ${port} is in use (pass --port)` : `[pw-dashboard] ${e.message}`);
     process.exit(1);
   });
 
@@ -157,6 +158,6 @@ function main(): void {
 try {
   main();
 } catch (e) {
-  console.error(`[pw-monitor] ${e instanceof ProjectError ? e.message : (e as Error).stack}`);
+  console.error(`[pw-dashboard] ${e instanceof ProjectError ? e.message : (e as Error).stack}`);
   process.exit(1);
 }

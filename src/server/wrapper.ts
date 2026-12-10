@@ -1,5 +1,5 @@
 /**
- * The temporary config that adds the pw-monitor reporter to a run without
+ * The temporary config that adds the pw-dashboard reporter to a run without
  * editing the project's config. It sits next to the project's config
  * (Playwright resolves testDir, globalSetup, ... relative to the config
  * file), imports it, and changes only:
@@ -7,7 +7,7 @@
  * - outputDir: a folder of this run, so runs never overwrite each other's
  *   screenshots, videos and traces;
  * - reporters: the project's reporters are kept; an html reporter writes to
- *   this run's folder (one is added if the project has none); the pw-monitor
+ *   this run's folder (one is added if the project has none); the pw-dashboard
  *   reporter is appended.
  *
  * It is listed in .git/info/exclude (never .gitignore) and removed when the
@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Project } from './project';
 
-export const WRAPPER_NAME = '.pw-monitor.config.ts';
+export const WRAPPER_NAME = '.pw-dashboard.config.ts';
 
 export function wrapperPath(project: Project): string {
   return path.join(project.dir, WRAPPER_NAME);
@@ -27,7 +27,7 @@ export function writeWrapper(project: Project, runOutputDir: string, reportDir: 
   const base = path.basename(project.configFile);
   const importPath = /\.(ts|js)$/.test(base) ? `./${base.replace(/\.(ts|js)$/, '')}` : `./${base}`;
   const file = wrapperPath(project);
-  const source = `// Written by pw-monitor for one test run and removed when the run ends.
+  const source = `// Written by pw-dashboard for one test run and removed when the run ends.
 // Do not edit or commit. Your own config is ${base}.
 import base from ${JSON.stringify(importPath)};
 
@@ -71,7 +71,7 @@ function excludeFromGit(dir: string): void {
         const text = fs.existsSync(exclude) ? fs.readFileSync(exclude, 'utf8') : '';
         if (!text.split('\n').includes(`/${rel}`)) {
           fs.mkdirSync(path.dirname(exclude), { recursive: true });
-          fs.appendFileSync(exclude, `${text && !text.endsWith('\n') ? '\n' : ''}# pw-monitor temporary run config\n/${rel}\n`);
+          fs.appendFileSync(exclude, `${text && !text.endsWith('\n') ? '\n' : ''}# pw-dashboard temporary run config\n/${rel}\n`);
         }
       } catch {
         // Not fatal: the file is removed after the run anyway.

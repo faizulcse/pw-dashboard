@@ -1,23 +1,60 @@
 {
-  "name": "pw-monitor",
+  "name": "pw-dashboard",
   "version": "0.1.0",
-  "private": true,
-  "description": "Local Playwright test execution dashboard (build sources). Users run the committed dist/ build; these devDependencies are only for building it.",
+  "description": "Local dashboard for an existing Playwright project: start, watch live and stop test runs, failures with screenshots, videos and traces, run history, environment variables and a go-live sign-off PDF. Adds its reporter without editing your config. Runs on 127.0.0.1.",
+  "keywords": [
+    "playwright",
+    "dashboard",
+    "test-runner",
+    "test-execution",
+    "monitoring",
+    "reporter",
+    "flaky-tests",
+    "test-history",
+    "e2e",
+    "qa"
+  ],
+  "author": "MD. FAIZUL ISLAM",
+  "license": "MIT",
+  "homepage": "https://github.com/faizulcse/pw-dashboard#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/faizulcse/pw-dashboard.git"
+  },
+  "bugs": {
+    "url": "https://github.com/faizulcse/pw-dashboard/issues"
+  },
   "type": "module",
+  "bin": {
+    "pw-dashboard": "scripts/pw-dashboard.mjs"
+  },
+  "files": [
+    "dist",
+    "scripts",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "os": [
+    "darwin",
+    "linux"
+  ],
   "engines": {
     "node": ">=20.12"
   },
   "scripts": {
     "dev": "vite",
     "serve": "node dist/server.cjs --project sample-suite",
-    "build": "npm run build:reporter && npm run build:server && npm run build:web",
+    "build": "npm run clean && npm run build:reporter && npm run build:server && npm run build:web",
     "build:reporter": "esbuild src/reporter/index.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/reporter.cjs --log-level=warning",
     "build:server": "esbuild src/server/index.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/server.cjs --log-level=warning",
     "build:web": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "sample": "playwright test -c sample-suite",
-    "check:events": "node tools/check-events.mjs"
+    "check:events": "node tools/check-events.mjs",
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "prepublishOnly": "npm run typecheck && npm run build"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

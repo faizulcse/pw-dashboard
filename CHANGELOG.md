@@ -1,6 +1,22 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 (not yet published)
+
+First release as an npm package, `pw-dashboard`, split from the pw-monitor
+Claude Code plugin in qa-tools (history kept).
+
+### Changed from the plugin
+
+- Command `pw-dashboard start|stop|status` (`npx pw-dashboard`), with
+  `--help` and `--version`; no command shows the help.
+- Default port 4500 (UI development 4510), so it runs next to the plugin
+  on 4400.
+- Data in `~/.pw-dashboard`, GitHub clones in `~/pw-dashboard-projects`,
+  variables `PW_DASHBOARD_*`, the per-run wrapper `.pw-dashboard.config.ts`,
+  the page title "Playwright Dashboard".
+- "Start again" hints say `npx pw-dashboard start` when installed from npm.
+- `dist/` is built on publish instead of committed; the package holds
+  only `dist/`, the launcher and the docs, and has no runtime dependencies.
 
 ### Added
 
@@ -18,14 +34,14 @@
   file's comments, order and export prefixes, quotes values so
   process.loadEnvFile reads them back exactly, writes atomically (new
   files mode 600), warns when the file is tracked or not git-ignored,
-  and refuses names pw-monitor or Node depend on. A Run dialog column
+  and refuses names pw-dashboard or Node depend on. A Run dialog column
   (Enabled / Disabled) lists variables in the Run dialog, where each run
   ticks the ones it gets; unticked ones are empty for that run, values
   are read by the server and never stored.
 - Projects from GitHub: a GitHub repository option next to Local folder
   checks a repository URL (branches and default branch through git, so no
   API rate limit), clones the chosen branch into a folder inside home
-  (default ~/pw-monitor-projects), finds its Playwright configs, installs
+  (default ~/pw-dashboard-projects), finds its Playwright configs, installs
   its dependencies and browsers only when asked (install scripts off by
   default), and opens it. Private repositories through the GitHub CLI login
   or a fine-grained token kept in the macOS Keychain / Secret Service; the
@@ -58,7 +74,7 @@
 - **Stop server** in the sidebar stops the dashboard server after a
   confirmation and shows the command to start it again.
 - Server (`dist/server.cjs`, Express) on 127.0.0.1:4400 and a launcher
-  (`scripts/pw-monitor.mjs start|stop|status`). Discovers projects, files,
+  (`scripts/pw-dashboard.mjs start|stop|status`). Discovers projects, files,
   tags and tests with `playwright test --list`; stores each run in its own
   folder (events, runner output, artifacts, HTML report).
 - Start all, Run failed, Run… (projects, tags, files, title filter, workers,
@@ -69,7 +85,7 @@
   config metadata), hidden until revealed and editable for the run; "Add
   variable" creates new ones for that run only. Names that change how Node
   or the runner work (`NODE_OPTIONS`, `PATH`, `LD_*`, `DYLD_*`,
-  `PW_MONITOR_*`) are refused; values are never stored (the run keeps the
+  `PW_DASHBOARD_*`) are refused; values are never stored (the run keeps the
   names).
 - Switch projects on the Configuration page: type a folder, pick a recent
   project or browse folders in the home folder, and choose the config file
@@ -96,7 +112,7 @@
 - Stop: SIGINT to the run's process group, SIGKILL after the grace period.
   Runs survive a server restart and are re-attached; killed or crashed runs
   get a synthetic `run.end` (`synthetic`, `reason`) and keep their results.
-- Temporary `.pw-monitor.config.ts` that keeps the project's reporters and
+- Temporary `.pw-dashboard.config.ts` that keeps the project's reporters and
   adds ours, excluded from git and removed after the run.
 - Dashboard UI (`src/web/`, built to `dist/web/`): Overview, Live Execution,
   Test Explorer, Failure Analysis, Execution History, Configuration and

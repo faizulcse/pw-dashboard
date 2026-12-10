@@ -1,5 +1,5 @@
 /**
- * pw-monitor event schema, version 1.
+ * pw-dashboard event schema, version 1.
  *
  * The reporter appends one event per line (NDJSON) to the run's events file.
  * The server tails that file; the UI receives the same events over Socket.IO.
@@ -249,11 +249,11 @@ export type EventPayload<E extends MonitorEvent = MonitorEvent> = E extends Moni
 
 /** Environment variables the server sets for the reporter. */
 export const ENV = {
-  eventsFile: 'PW_MONITOR_EVENTS_FILE',
-  runId: 'PW_MONITOR_RUN_ID',
-  steps: 'PW_MONITOR_STEPS',
+  eventsFile: 'PW_DASHBOARD_EVENTS_FILE',
+  runId: 'PW_DASHBOARD_RUN_ID',
+  steps: 'PW_DASHBOARD_STEPS',
   /** The project's own config when the run uses the dashboard's wrapper config. */
-  configFile: 'PW_MONITOR_CONFIG_FILE',
+  configFile: 'PW_DASHBOARD_CONFIG_FILE',
 } as const;
 
 /** Which steps the reporter records. */

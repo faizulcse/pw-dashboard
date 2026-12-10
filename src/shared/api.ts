@@ -1,4 +1,4 @@
-/** Contract between the pw-monitor server and the dashboard. */
+/** Contract between the pw-dashboard server and the dashboard. */
 import type { SafeConfig, TestDescriptor } from './events';
 
 /**
@@ -157,13 +157,13 @@ export const MAX_ENV_VALUE = 2000;
 
 /**
  * Why a variable cannot be set from the dashboard, or undefined if it can.
- * Blocked: names with their own field, names pw-monitor uses, and names that
+ * Blocked: names with their own field, names pw-dashboard uses, and names that
  * change how Node, the loader or the runner itself work.
  */
 export function reservedEnvKey(key: string): string | undefined {
   const k = key.toUpperCase();
   if (k === 'ENVIRONMENT' || k === 'TEST_ENV') return 'use the ENVIRONMENT row';
-  if (k.startsWith('PW_MONITOR_')) return 'pw-monitor uses it';
+  if (k.startsWith('PW_DASHBOARD_')) return 'pw-dashboard uses it';
   if (['PATH', 'HOME', 'SHELL', 'NODE_OPTIONS', 'NODE_PATH', 'NODE_EXTRA_CA_CERTS', 'FORCE_COLOR'].includes(k) || /^(LD_|DYLD_)/.test(k)) {
     return 'it changes how Node or the runner works';
   }

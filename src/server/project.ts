@@ -60,5 +60,5 @@ export function resolveProject(dirArg: string, configArg: string | undefined, da
 }
 
 export function defaultDataRoot(): string {
-  return process.env.PW_MONITOR_DATA_DIR ?? path.join(os.homedir(), '.pw-monitor');
+  return process.env.PW_DASHBOARD_DATA_DIR ?? path.join(os.homedir(), '.pw-dashboard');
 }

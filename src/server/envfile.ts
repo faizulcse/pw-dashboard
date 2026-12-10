@@ -259,7 +259,7 @@ export class EnvFiles {
     } catch {
       // a new file: readable by the user only
     }
-    const tmp = `${full}.pw-monitor-${process.pid}.tmp`;
+    const tmp = `${full}.pw-dashboard-${process.pid}.tmp`;
     fs.writeFileSync(tmp, lines.length ? `${lines.map((l) => l.raw).join('\n')}\n` : '', { mode });
     fs.renameSync(tmp, full);
   }

@@ -61,7 +61,7 @@ export class Workspace extends EventEmitter<RunManagerEvents> {
       try {
         return this.open(p.dir, path.basename(p.configFile));
       } catch (e) {
-        console.error(`[pw-monitor] could not reopen ${p.dir}: ${(e as Error).message}`);
+        console.error(`[pw-dashboard] could not reopen ${p.dir}: ${(e as Error).message}`);
       }
     }
     return undefined;
@@ -88,7 +88,7 @@ export class Workspace extends EventEmitter<RunManagerEvents> {
     manager.recover();
     this.remember(project);
     this.emit('status', manager.status());
-    this.refresh().catch((e: Error) => console.error(`[pw-monitor] discovery failed for ${project.dir}: ${e.message}`));
+    this.refresh().catch((e: Error) => console.error(`[pw-dashboard] discovery failed for ${project.dir}: ${e.message}`));
     return project;
   }
 

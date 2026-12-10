@@ -1,23 +1,46 @@
-# pw-monitor
-
-**Status: in development (Phases 1–5 of 8 done).** See
-[`docs/plans/pw-monitor.md`](../../docs/plans/pw-monitor.md).
+# pw-dashboard
 
 A local dashboard for an existing Playwright project: start, watch live and
 stop test runs, see the configuration in use, the top failure reasons, failed
-tests with their artifacts, and the history of runs. It adds its reporter
-without editing the project's config and runs on `127.0.0.1:4400`.
+tests with their screenshots, videos and traces, the history of runs, the
+project's environment variables and a go-live sign-off report (PDF). It adds
+its reporter without editing your config, and runs on your computer only
+(`127.0.0.1:4500`).
+
+## Requirements
+
+- Node.js 20.12 or newer
+- macOS or Linux
+- A Playwright project with `@playwright/test` installed: the dashboard uses
+  the project's own Playwright version and browsers.
+
+## Quick start
+
+In your Playwright project folder:
+
+```bash
+npx pw-dashboard start
+```
+
+That starts the dashboard in the background and opens it in your browser.
+Or install it, once per project or globally:
+
+```bash
+npm install --save-dev pw-dashboard     # then: npx pw-dashboard start
+npm install --global pw-dashboard       # then: pw-dashboard start
+```
 
 ## Start it
 
 ```bash
-node /path/to/qa-tools/plugins/pw-monitor/scripts/pw-monitor.mjs start   # from any folder
-node /path/to/qa-tools/plugins/pw-monitor/scripts/pw-monitor.mjs status
-node /path/to/qa-tools/plugins/pw-monitor/scripts/pw-monitor.mjs stop
+pw-dashboard start  [--project <folder>] [--config <file>] [--port <n>] [--no-open]
+pw-dashboard status [--port <n>]
+pw-dashboard stop   [--port <n>]
+pw-dashboard --help
 ```
 
-`start` opens the dashboard (http://127.0.0.1:4400) in your default browser
-(`--no-open` or `PW_MONITOR_NO_OPEN=1` to skip). Which project it opens:
+`start` opens the dashboard (http://127.0.0.1:4500) in your default browser
+(`--no-open` or `PW_DASHBOARD_NO_OPEN=1` to skip). Which project it opens:
 `--project <folder>` if given; else the current folder when it holds a
 `playwright.config.*`; else the project you used last. The very first
 time, with none of these, the dashboard asks you to choose the project
@@ -52,9 +75,9 @@ folder has several configs (e.g. `playwright.ci.config.ts`), choose one.
 Switching waits until no run is in progress; each project keeps its own
 runs. The project needs its own `@playwright/test` installed; the
 dashboard uses that version. Runs are stored in
-`~/.pw-monitor/projects/<project>-<hash>/runs/<run id>/` (events, runner
+`~/.pw-dashboard/projects/<project>-<hash>/runs/<run id>/` (events, runner
 output, screenshots / videos / traces, HTML report), or under
-`PW_MONITOR_DATA_DIR`.
+`PW_DASHBOARD_DATA_DIR`.
 
 ### Environment variables
 
@@ -78,7 +101,7 @@ variables still override them for one run.
   run by the server. The choice is kept in the dashboard's data, not in the
   file; a run's record keeps only the names and ticks.
 - A warning shows when the file is tracked by git or not in `.gitignore`.
-- Names pw-monitor or Node depend on (`PW_MONITOR_*`, `PATH`, `NODE_OPTIONS`,
+- Names pw-dashboard or Node depend on (`PW_DASHBOARD_*`, `PATH`, `NODE_OPTIONS`,
   …) are shown read-only and cannot be added.
 
 ### Projects from GitHub
@@ -94,7 +117,7 @@ next to **Local folder** clones a project instead of picking a folder:
    It is never shown again, written to a file, or put on a command line.
 2. Paste the repository URL (`https://github.com/owner/repo`, a `/tree/<branch>`
    link, `git@github.com:owner/repo.git` or `owner/repo`) and **Check**:
-   pick the branch and the folder (default `~/pw-monitor-projects/<owner>-<repo>`;
+   pick the branch and the folder (default `~/pw-dashboard-projects/<owner>-<repo>`;
    a new or empty folder inside your home folder), then **Clone** (shallow).
 3. The dashboard finds the `playwright.config.*` files (4 folders deep); with
    several, choose one. **Install dependencies** runs the project's own
@@ -149,9 +172,9 @@ install failures) say what to do and offer **Retry**.
   steps and output. Stored runs can be replayed with their real timing.
 
 **How the reporter is added.** For each run the server writes
-`.pw-monitor.config.ts` next to your config. It imports your config, keeps
+`.pw-dashboard.config.ts` next to your config. It imports your config, keeps
 your reporters, sends the HTML report and `outputDir` to the run's folder and
-appends the pw-monitor reporter. It is listed in `.git/info/exclude` and
+appends the pw-dashboard reporter. It is listed in `.git/info/exclude` and
 removed when the run ends.
 
 **Security.** The server listens on 127.0.0.1 only and rejects other Host
@@ -166,30 +189,33 @@ The reporter writes every run as an NDJSON events file. You can try it on
 any Playwright project:
 
 ```bash
-npx playwright test --reporter=list,/path/to/plugins/pw-monitor/dist/reporter.cjs
+npx playwright test --reporter=list,./node_modules/pw-dashboard/dist/reporter.cjs
 ```
 
-Events go to `.pw-monitor/runs/<run id>.ndjson` in the current folder, or to
-the file in `PW_MONITOR_EVENTS_FILE`. `PW_MONITOR_STEPS` chooses which steps
+Events go to `.pw-dashboard/runs/<run id>.ndjson` in the current folder, or to
+the file in `PW_DASHBOARD_EVENTS_FILE`. `PW_DASHBOARD_STEPS` chooses which steps
 are recorded: `user` (default: `test.step`, `expect`, `pw:api`), `all` or
 `none`. (The `--reporter` flag replaces the reporters in your config; the
 dashboard will add its reporter to them instead.)
 
 ## Development
 
-Users need only Node 20.12+; the build output in `dist/` is committed.
-To build it:
-
 ```bash
-cd plugins/pw-monitor
+git clone https://github.com/faizulcse/pw-dashboard.git
+cd pw-dashboard
 npm install
 npm run typecheck
 npm run build                 # dist/reporter.cjs, dist/server.cjs, dist/web/
-npm run serve                 # server on 4400 for sample-suite
-npm run dev                   # UI with hot reload on 4410, /api forwarded to 4400
+npm run serve                 # server on 4500 for sample-suite
+npm run dev                   # UI with hot reload on 4510, /api forwarded to 4500
+node scripts/pw-dashboard.mjs start --project sample-suite   # the command, from the checkout
 # check an events file
-npm run check:events -- ~/.pw-monitor/projects/<project>/runs/<run id>/events.ndjson --forbid FAKE-PASSWORD
+npm run check:events -- ~/.pw-dashboard/projects/<project>/runs/<run id>/events.ndjson --forbid FAKE-PASSWORD
 ```
+
+`dist/` is not committed: it is built before publishing (`prepublishOnly`).
+Try the package as users get it with `npm pack`, then
+`npm install /path/to/pw-dashboard-<version>.tgz` in a Playwright project.
 
 To slow the sample suite down, start the server with `SLOW_MO=400` in its
 environment and choose "headed" in Run….
@@ -197,3 +223,7 @@ environment and choose "headed" in Run….
 `sample-suite/` builds every page with `page.setContent`, so it needs no app
 or network. Its config holds fake credentials on purpose; they must never
 appear in events (`--forbid` checks that).
+
+## License
+
+MIT

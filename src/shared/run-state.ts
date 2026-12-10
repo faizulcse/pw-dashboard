@@ -1,5 +1,5 @@
 /**
- * Folds pw-monitor events into the state the dashboard shows. Pure and
+ * Folds pw-dashboard events into the state the dashboard shows. Pure and
  * framework-free: the UI uses it for live and replayed runs, and the server
  * will use the same code, so both always agree on counts and statuses.
  *

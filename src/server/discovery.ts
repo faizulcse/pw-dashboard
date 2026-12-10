@@ -1,6 +1,6 @@
 /**
  * Discovers the project's configuration and tests without running any:
- * `playwright test --list` with the pw-monitor reporter, which reports the
+ * `playwright test --list` with the pw-dashboard reporter, which reports the
  * resolved config (through the same allowlist as runs) and every test.
  */
 import { spawn } from 'node:child_process';

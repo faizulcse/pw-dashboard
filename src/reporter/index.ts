@@ -21,11 +21,11 @@ import { location, projectDirOf, safeConfig, serializeError, stripAnsi } from '.
 import { EventWriter } from './writer';
 
 export interface MonitorReporterOptions {
-  /** NDJSON file to append events to. Env PW_MONITOR_EVENTS_FILE wins. */
+  /** NDJSON file to append events to. Env PW_DASHBOARD_EVENTS_FILE wins. */
   outputFile?: string;
-  /** Run id written on every event. Env PW_MONITOR_RUN_ID wins. */
+  /** Run id written on every event. Env PW_DASHBOARD_RUN_ID wins. */
   runId?: string;
-  /** Which steps to record. Env PW_MONITOR_STEPS wins. Default `user`. */
+  /** Which steps to record. Env PW_DASHBOARD_STEPS wins. Default `user`. */
   steps?: StepsMode;
 }
 
@@ -71,7 +71,7 @@ class MonitorReporter implements Reporter {
   constructor(options: MonitorReporterOptions = {}) {
     const runId = process.env[ENV.runId] || options.runId || newRunId();
     const file =
-      process.env[ENV.eventsFile] || options.outputFile || path.join(process.cwd(), '.pw-monitor', 'runs', `${runId}.ndjson`);
+      process.env[ENV.eventsFile] || options.outputFile || path.join(process.cwd(), '.pw-dashboard', 'runs', `${runId}.ndjson`);
     this.steps = stepsMode(process.env[ENV.steps] || options.steps);
     this.writer = new EventWriter(path.resolve(file), runId);
   }
@@ -256,7 +256,7 @@ class MonitorReporter implements Reporter {
     this.outputBytes += text.length;
     if (this.outputBytes > MAX_OUTPUT_TOTAL) {
       this.outputCapped = true;
-      text = '[pw-monitor] output limit reached; further stdout/stderr is not recorded for this run.';
+      text = '[pw-dashboard] output limit reached; further stdout/stderr is not recorded for this run.';
       truncated = true;
     }
     this.writer.write({

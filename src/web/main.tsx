@@ -24,10 +24,10 @@ function Start() {
     <div className="flex h-full items-center justify-center gap-2 text-sm text-ink-2">
       {screen === 'loading' ? (
         <>
-          <LoaderCircle size={16} className="animate-spin" /> Connecting to pw-monitor…
+          <LoaderCircle size={16} className="animate-spin" /> Connecting to pw-dashboard…
         </>
       ) : (
-        <>Cannot reach the pw-monitor server: {screen.error}. Start it with: node scripts/pw-monitor.mjs start</>
+        <>Cannot reach the pw-dashboard server: {screen.error}. Start it with: node scripts/pw-dashboard.mjs start</>
       )}
     </div>
   );

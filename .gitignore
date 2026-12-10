@@ -1,5 +1,8 @@
 node_modules/
 sample-suite/test-results/
 sample-suite/playwright-report/
-.pw-monitor/
+.pw-dashboard/
 playwright-report/
+dist/
+*.tgz
+.DS_Store

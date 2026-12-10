@@ -9,7 +9,7 @@ export function FirstStart({ onOpened }: { onOpened: () => void }) {
         <div className="flex items-center gap-3">
           <FlaskConical size={28} className="text-accent" />
           <div>
-            <h1 className="text-xl font-semibold">Welcome to Playwright Monitor</h1>
+            <h1 className="text-xl font-semibold">Welcome to Playwright Dashboard</h1>
             <p className="text-sm text-ink-2">
               Choose your Playwright project: the folder that holds <code className="font-mono">playwright.config.*</code>. It is
               remembered, so next time the dashboard opens it directly. You can switch projects later on the Configuration page.

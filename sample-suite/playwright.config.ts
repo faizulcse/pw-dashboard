@@ -9,10 +9,10 @@ const slowMo = Number(process.env.SLOW_MO ?? 0);
 const stretch = (ms: number) => (slowMo ? ms + slowMo * 20 : ms);
 
 /**
- * Sample suite for developing and demonstrating pw-monitor. Every test builds
+ * Sample suite for developing and demonstrating pw-dashboard. Every test builds
  * its page with page.setContent, so no network or app is needed.
  *
- * The credentials below are fake on purpose: pw-monitor must never show them.
+ * The credentials below are fake on purpose: pw-dashboard must never show them.
  */
 export default defineConfig({
   testDir: './tests',

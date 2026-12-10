@@ -110,8 +110,8 @@ export function App() {
       setToast(
         e instanceof ApiError && e.status === 404
           ? 'This server was started from an older build and cannot restart itself. Restart it once from a terminal:\n' +
-              'node <qa-tools>/plugins/pw-monitor/scripts/pw-monitor.mjs stop\n' +
-              'node <qa-tools>/plugins/pw-monitor/scripts/pw-monitor.mjs start'
+              'npx pw-dashboard stop\n' +
+              'npx pw-dashboard start'
           : e instanceof Error
             ? e.message
             : String(e),
@@ -323,13 +323,13 @@ export function App() {
           <div className="flex items-center gap-2 px-4 py-4">
             <FlaskConical size={20} className="text-accent" />
             <div className="min-w-0">
-              <div className="text-sm font-semibold">Playwright Monitor</div>
+              <div className="text-sm font-semibold">Playwright Dashboard</div>
               <a
                 href="#/config"
                 className="block truncate text-[11px] text-ink-2 hover:text-ink hover:underline"
                 title={`${server.status?.project.dir ?? ''}\nChange the project on the Configuration page`}
               >
-                {server.status?.project.name ?? 'pw-monitor'}
+                {server.status?.project.name ?? 'pw-dashboard'}
               </a>
             </div>
           </div>
@@ -537,7 +537,7 @@ export function App() {
                 <Empty>No runs in this project yet. The rest of the configuration shows after its first run.</Empty>
               </div>
             ) : runsError && !server.status ? (
-              <Empty>Cannot reach the pw-monitor server: {runsError}</Empty>
+              <Empty>Cannot reach the pw-dashboard server: {runsError}</Empty>
             ) : waiting && !selected ? (
               <Waiting
                 seconds={waitLeft ?? 0}
@@ -777,7 +777,7 @@ function Restarting({ oldPid, startCommand }: { oldPid: number; startCommand: st
         {failed ? (
           <>
             <p className="mt-2 text-sm text-ink-2">
-              No new server answered within 30 seconds. Its log is in the pw-monitor data folder (server-&lt;port&gt;.log). Start it
+              No new server answered within 30 seconds. Its log is in the pw-dashboard data folder (server-&lt;port&gt;.log). Start it
               from a terminal:
             </p>
             <div className="mt-3 flex items-start gap-2">

@@ -33,7 +33,7 @@ export class RemoteError extends Error {
 
 const NAME = /^[A-Za-z0-9_.-]{1,100}$/;
 const TOKEN = /^(gh[opsu]_[A-Za-z0-9]{30,251}|github_pat_[A-Za-z0-9_]{50,251})$/;
-const SERVICE = 'pw-monitor';
+const SERVICE = 'pw-dashboard';
 const ACCOUNT = 'github-token';
 const API = 'https://api.github.com';
 const SKIP = new Set(['node_modules', '.git', 'dist', 'build', 'test-results', 'playwright-report', '.next', 'coverage']);
@@ -79,7 +79,7 @@ async function keychainSet(token: string): Promise<boolean> {
     return r.code === 0 && (await keychainGet()) === token;
   }
   if (keychain === 'Secret Service') {
-    const r = await exec('secret-tool', ['store', '--label=pw-monitor GitHub token', 'service', SERVICE, 'account', ACCOUNT], token);
+    const r = await exec('secret-tool', ['store', '--label=pw-dashboard GitHub token', 'service', SERVICE, 'account', ACCOUNT], token);
     return r.code === 0;
   }
   return false;
@@ -99,7 +99,7 @@ async function gh(pathname: string, token: string | undefined): Promise<{ status
       headers: {
         Accept: 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
-        'User-Agent': 'pw-monitor',
+        'User-Agent': 'pw-dashboard',
         ...(token && { Authorization: `Bearer ${token}` }),
       },
       signal: AbortSignal.timeout(15000),
@@ -154,7 +154,7 @@ function gitAuth(token: string | undefined): {
             '-c',
             'credential.helper=',
             '-c',
-            'credential.helper=!f() { test "$1" = get && echo username=x-access-token && echo "password=$PW_MONITOR_GIT_TOKEN"; }; f',
+            'credential.helper=!f() { test "$1" = get && echo username=x-access-token && echo "password=$PW_DASHBOARD_GIT_TOKEN"; }; f',
           ]
         : ['-c', 'credential.helper=']),
     ],
@@ -165,7 +165,7 @@ function gitAuth(token: string | undefined): {
       GIT_ASKPASS: '',
       SSH_ASKPASS: '',
       GCM_INTERACTIVE: 'never',
-      ...(token && { PW_MONITOR_GIT_TOKEN: token }),
+      ...(token && { PW_DASHBOARD_GIT_TOKEN: token }),
     },
   };
 }
@@ -192,7 +192,7 @@ async function lsRemote(owner: string, repo: string, token: string | undefined):
       },
     );
   });
-  if (r.code === 127) throw new RemoteError('git is not installed (or not on the PATH of the pw-monitor server).', 500);
+  if (r.code === 127) throw new RemoteError('git is not installed (or not on the PATH of the pw-dashboard server).', 500);
   if (r.code !== 0) {
     if (/could not resolve host|unable to access|Failed to connect|timed out/i.test(r.err)) {
       throw new RemoteError('Cannot reach github.com. Check the internet connection (or a proxy) and retry.', 502);
@@ -381,7 +381,7 @@ export class Remote {
   }
 
   private cloneRoot(): string {
-    return this.settings().cloneRoot ?? path.join(os.homedir(), 'pw-monitor-projects');
+    return this.settings().cloneRoot ?? path.join(os.homedir(), 'pw-dashboard-projects');
   }
 
   private async ghAvailable(): Promise<boolean> {
@@ -592,7 +592,7 @@ export class Remote {
       child.stdout.on('data', (b: Buffer) => append(b.toString()));
       child.stderr.on('data', (b: Buffer) => append(b.toString()));
       child.on('error', (e: NodeJS.ErrnoException) =>
-        reject(new Error(e.code === 'ENOENT' ? `${cmd} is not installed (or not on the PATH of the pw-monitor server).` : e.message)),
+        reject(new Error(e.code === 'ENOENT' ? `${cmd} is not installed (or not on the PATH of the pw-dashboard server).` : e.message)),
       );
       child.on('close', (code, signal) => {
         job.child = undefined;

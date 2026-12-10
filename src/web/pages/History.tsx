@@ -54,7 +54,7 @@ interface Filters {
 }
 
 const NO_FILTERS: Filters = { query: '', environment: 'all', project: 'all', tag: 'all', status: 'all', date: 'any', from: '', to: '' };
-const FILTERS_KEY = 'pw-monitor.history-filters';
+const FILTERS_KEY = 'pw-dashboard.history-filters';
 const NO_ENV = '(not set)';
 
 function loadFilters(): Filters {

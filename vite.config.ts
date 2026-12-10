@@ -5,17 +5,17 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const server = `http://127.0.0.1:${process.env.PW_MONITOR_PORT ?? 4400}`;
+const server = `http://127.0.0.1:${process.env.PW_DASHBOARD_PORT ?? 4500}`;
 
-// UI development: `npm run serve` runs the real server on 4400; `npm run dev`
-// serves the UI with hot reload on 4410 and forwards /api to that server.
+// UI development: `npm run serve` runs the real server on 4500; `npm run dev`
+// serves the UI with hot reload on 4510 and forwards /api to that server.
 export default defineConfig({
   root: path.join(here, 'src/web'),
   base: './',
   plugins: [react(), tailwindcss()],
   server: {
     host: '127.0.0.1',
-    port: 4410,
+    port: 4510,
     strictPort: true,
     proxy: { '/api': { target: server, changeOrigin: true } },
   },

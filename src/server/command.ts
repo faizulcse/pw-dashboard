@@ -1,7 +1,7 @@
 /**
  * The terminal command equivalent to a Run dialog choice, shown in the
  * dialog with a Copy button. Built from the validated run, so it matches
- * what the dashboard starts (without pw-monitor's reporter wrapper).
+ * what the dashboard starts (without pw-dashboard's reporter wrapper).
  */
 import path from 'node:path';
 import type { FileEnvChoice } from './envfile';

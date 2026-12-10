@@ -134,7 +134,7 @@ export class RunManager extends EventEmitter<RunManagerEvents> {
       const meta: RunMeta = {
         runId,
         request: run.request,
-        args: ['playwright', ...args.slice(1)].map((a) => (a === wrapper ? '.pw-monitor.config.ts' : a)),
+        args: ['playwright', ...args.slice(1)].map((a) => (a === wrapper ? '.pw-dashboard.config.ts' : a)),
         startedAt: Date.now(),
         outcome: 'running',
       };

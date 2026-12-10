@@ -1,15 +1,15 @@
 #!/usr/bin/env node
-// Starts, stops and checks the pw-monitor dashboard server in the background.
-// Needs only Node 20.12+: the server is the committed build in ../dist.
+// Starts, stops and checks the pw-dashboard server in the background.
+// Needs only Node 20.12+: the server is the build in ../dist.
 //
-//   node scripts/pw-monitor.mjs start  [--project <dir>] [--config <file>] [--port 4400] [--no-open]
-//   node scripts/pw-monitor.mjs stop   [--port 4400]
-//   node scripts/pw-monitor.mjs status [--port 4400]
+//   pw-dashboard start  [--project <dir>] [--config <file>] [--port 4500] [--no-open]
+//   pw-dashboard stop   [--port 4500]
+//   pw-dashboard status [--port 4500]
 //
 // start works from any folder: without --project the server opens the current
 // folder if it holds a playwright.config.*, else the project used last, else
 // the dashboard asks for one. It opens the dashboard in the default browser
-// (not with --no-open or PW_MONITOR_NO_OPEN=1).
+// (not with --no-open or PW_DASHBOARD_NO_OPEN=1).
 //
 // Stopping the server leaves a test run in progress running; the next start
 // re-attaches to it.
@@ -22,15 +22,45 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const server = path.join(here, '..', 'dist', 'server.cjs');
-const [command = 'status', ...rest] = process.argv.slice(2);
+const [command = 'help', ...rest] = process.argv.slice(2);
+
+const HELP = `pw-dashboard: a local dashboard for a Playwright project
+
+Usage:
+  pw-dashboard start  [--project <dir>] [--config <file>] [--port <n>] [--no-open]
+  pw-dashboard stop   [--port <n>]
+  pw-dashboard status [--port <n>]
+
+start opens the dashboard (http://127.0.0.1:4500) in your browser. Without
+--project it uses the current folder when it has a playwright.config.*, else
+the project used last, else the dashboard asks for one. Stopping the server
+leaves a test run in progress running.
+
+Environment:
+  PW_DASHBOARD_PORT      default port (4500)
+  PW_DASHBOARD_DATA_DIR  where runs are kept (default ~/.pw-dashboard)
+  PW_DASHBOARD_NO_OPEN=1 do not open the browser
+
+Options:
+  -h, --help     show this help
+  -v, --version  show the version`;
+
+if (['help', '--help', '-h'].includes(command)) {
+  console.log(HELP);
+  process.exit(0);
+}
+if (['version', '--version', '-v'].includes(command)) {
+  console.log(JSON.parse(fs.readFileSync(path.join(here, '..', 'package.json'), 'utf8')).version);
+  process.exit(0);
+}
 
 function option(name, fallback) {
   const i = rest.indexOf(`--${name}`);
   return i >= 0 && rest[i + 1] ? rest[i + 1] : fallback;
 }
 
-const port = Number(option('port', process.env.PW_MONITOR_PORT ?? 4400));
-const dataRoot = process.env.PW_MONITOR_DATA_DIR ?? path.join(os.homedir(), '.pw-monitor');
+const port = Number(option('port', process.env.PW_DASHBOARD_PORT ?? 4500));
+const dataRoot = process.env.PW_DASHBOARD_DATA_DIR ?? path.join(os.homedir(), '.pw-dashboard');
 const pidFile = path.join(dataRoot, `server-${port}.pid`);
 const logFile = path.join(dataRoot, `server-${port}.log`);
 const url = `http://127.0.0.1:${port}`;
@@ -46,7 +76,7 @@ async function status() {
 
 /** Opens the dashboard in the default browser (macOS `open`, Linux `xdg-open`); no shell. */
 function openBrowser() {
-  if (rest.includes('--no-open') || process.env.PW_MONITOR_NO_OPEN === '1') return;
+  if (rest.includes('--no-open') || process.env.PW_DASHBOARD_NO_OPEN === '1') return;
   const opener = process.platform === 'darwin' ? 'open' : process.platform === 'linux' ? 'xdg-open' : null;
   if (!opener) return;
   const child = execFile(opener, [url], { timeout: 10000 }, () => undefined);
@@ -86,14 +116,14 @@ if (command === 'start') {
     await new Promise((r) => setTimeout(r, 250));
     const s = await status();
     if (s) {
-      console.log(`pw-monitor is running ${where(s)}`);
+      console.log(`pw-dashboard is running ${where(s)}`);
       console.log(`dashboard: ${url}`);
       openBrowser(); // the browser opener is its own process and outlives this one
       process.exit(0);
     }
     if (child.exitCode !== null) break;
   }
-  console.error(`pw-monitor did not start. Last lines of ${logFile}:`);
+  console.error(`pw-dashboard did not start. Last lines of ${logFile}:`);
   console.error(fs.readFileSync(logFile, 'utf8').trim().split('\n').slice(-10).join('\n'));
   process.exit(1);
 } else if (command === 'stop') {
@@ -104,7 +134,7 @@ if (command === 'start') {
   }
   try {
     process.kill(pid, 'SIGTERM');
-    console.log(`stopped the pw-monitor server (pid ${pid}). A test run in progress keeps running.`);
+    console.log(`stopped the pw-dashboard server (pid ${pid}). A test run in progress keeps running.`);
   } catch {
     console.log('not running');
   }
@@ -117,6 +147,6 @@ if (command === 'start') {
   }
   console.log(JSON.stringify({ url, project: s.project?.dir ?? null, phase: s.phase, run: s.current?.runId, outcome: s.current?.outcome }, null, 2));
 } else {
-  console.error('usage: pw-monitor.mjs start|stop|status [--project <dir>] [--config <file>] [--port 4400] [--no-open]');
+  console.error(`unknown command: ${command}\n\n${HELP}`);
   process.exit(2);
 }
