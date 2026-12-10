@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (not yet published)
+## 0.1.0 (2026-12-10)
 
 First release as an npm package, `pw-dashboard`, split from the pw-monitor
 Claude Code plugin in qa-tools (history kept).
