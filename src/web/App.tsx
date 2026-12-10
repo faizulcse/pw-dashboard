@@ -494,15 +494,21 @@ export function App() {
             </div>
           )}
 
-          {!waiting && state && selected && route.page !== 'settings' && route.page !== 'environment' && route.page !== 'setup' && route.page !== 'signoff' && route.page !== 'history' && (
-            <ModeBanner
-              live={viewingLive && busy}
-              startedAt={state.startTime}
-              outcome={OUTCOME_LABEL[viewedMeta?.outcome ?? listedOutcome ?? ''] ?? undefined}
-              otherRunLive={busy && selected !== current?.runId}
-              onWatchLive={() => current && setSelected(current.runId)}
-            />
-          )}
+          {!waiting &&
+            state &&
+            selected &&
+            !['settings', 'environment', 'setup', 'signoff', 'history', 'about'].includes(route.page) &&
+            // Closed by its × (Settings turns it back on); still shown live, or when another run is live.
+            (settings.showReportBanner || (viewingLive && busy) || (busy && selected !== current?.runId)) && (
+              <ModeBanner
+                live={viewingLive && busy}
+                startedAt={state.startTime}
+                outcome={OUTCOME_LABEL[viewedMeta?.outcome ?? listedOutcome ?? ''] ?? undefined}
+                otherRunLive={busy && selected !== current?.runId}
+                onWatchLive={() => current && setSelected(current.runId)}
+                onClose={() => updateSettings({ showReportBanner: false })}
+              />
+            )}
 
           {leftOver > 0 && (
             <div role="status" className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-2 text-sm" style={{ background: 'color-mix(in srgb, var(--st-flaky) 12%, transparent)' }}>
@@ -529,7 +535,9 @@ export function App() {
             </div>
           )}
 
-          <main className="flex-1 overflow-y-auto p-5">
+          {/* relative: absolutely positioned content (sr-only labels, tooltips) stays inside this scroll area;
+              without it, it is placed against the page, which then scrolls as a whole, sidebar included. */}
+          <main className="relative flex-1 overflow-y-auto p-5">
             {route.page === 'settings' ? (
               <Settings settings={settings} update={updateSettings} />
             ) : route.page === 'about' ? (
@@ -734,12 +742,15 @@ function ModeBanner({
   outcome,
   otherRunLive,
   onWatchLive,
+  onClose,
 }: {
   live: boolean;
   startedAt?: number;
   outcome?: string;
   otherRunLive: boolean;
   onWatchLive: () => void;
+  /** Hides the report banner (not the live one). */
+  onClose: () => void;
 }) {
   if (live) {
     return (
@@ -787,6 +798,15 @@ function ModeBanner({
           <span className="pulse size-2 rounded-full" style={{ background: 'var(--st-running)' }} /> A run is in progress: watch it live
         </button>
       )}
+      <button
+        type="button"
+        onClick={onClose}
+        className={cn('rounded p-1 text-ink-2 hover:bg-surface-2 hover:text-ink', !otherRunLive && 'ml-auto')}
+        aria-label="Close the report banner"
+        title="Close (turn it back on in Settings)"
+      >
+        <X size={15} />
+      </button>
     </div>
   );
 }

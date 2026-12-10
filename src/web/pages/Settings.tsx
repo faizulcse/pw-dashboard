@@ -19,6 +19,23 @@ export function Settings({ settings, update }: { settings: SettingsShape; update
             ]}
           />
         </div>
+        <div className="flex items-center justify-between gap-4 border-t border-line px-4 py-3 text-sm">
+          <span>
+            Recorded-run banner
+            <span className="block text-xs text-ink-2">
+              The “Report · not live” bar above a recorded run. Its × hides it; it still shows while another run is in progress.
+            </span>
+          </span>
+          <Segmented<'show' | 'hide'>
+            label="Recorded-run banner"
+            value={settings.showReportBanner ? 'show' : 'hide'}
+            onChange={(v) => update({ showReportBanner: v === 'show' })}
+            options={[
+              { value: 'show', label: 'Show' },
+              { value: 'hide', label: 'Hide' },
+            ]}
+          />
+        </div>
       </Card>
 
       <Card>

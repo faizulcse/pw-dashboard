@@ -16,9 +16,11 @@ export interface Settings {
   /** Seconds to wait after the stop signal before the runner is killed (used from Phase 5). */
   stopGraceSeconds: number;
   autoplay: boolean;
+  /** The "Report · not live" banner above a recorded run (its × turns this off). */
+  showReportBanner: boolean;
 }
 
-const DEFAULTS: Settings = { theme: 'system', replaySpeed: 1, stopGraceSeconds: 10, autoplay: true };
+const DEFAULTS: Settings = { theme: 'system', replaySpeed: 1, stopGraceSeconds: 10, autoplay: true, showReportBanner: true };
 const KEY = 'pw-dashboard.settings';
 const listeners = new Set<() => void>();
 let cached: Settings | null = null;
