@@ -18,6 +18,7 @@ import {
   SlidersHorizontal,
   Sun,
   TriangleAlert,
+  Variable,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -43,6 +44,7 @@ import { ControlContext, type Control } from './lib/control';
 import { cn, formatDateTime } from './lib/format';
 import { useApplyTheme, useBrowsers, useHistory, useReplayedRun, useRunList, useServer, useSettings, useTicker } from './lib/hooks';
 import { Config } from './pages/Config';
+import { Environment } from './pages/Environment';
 import { Explorer } from './pages/Explorer';
 import { Failures } from './pages/Failures';
 import { History } from './pages/History';
@@ -58,6 +60,7 @@ const NAV: { id: PageId; label: string; icon: typeof Activity }[] = [
   { id: 'failures', label: 'Failure Analysis', icon: TriangleAlert },
   { id: 'history', label: 'Execution History', icon: HistoryIcon },
   { id: 'config', label: 'Configuration', icon: SlidersHorizontal },
+  { id: 'environment', label: 'Environment', icon: Variable },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
 ];
 
@@ -465,7 +468,7 @@ export function App() {
             </div>
           )}
 
-          {!waiting && state && selected && route.page !== 'settings' && route.page !== 'history' && (
+          {!waiting && state && selected && route.page !== 'settings' && route.page !== 'environment' && route.page !== 'history' && (
             <ModeBanner
               live={viewingLive && busy}
               startedAt={state.startTime}
@@ -503,6 +506,8 @@ export function App() {
           <main className="flex-1 overflow-y-auto p-5">
             {route.page === 'settings' ? (
               <Settings settings={settings} update={updateSettings} />
+            ) : route.page === 'environment' ? (
+              <Environment projectDir={server.status?.project.dir} />
             ) : route.page === 'history' ? (
               <History
                 entries={entries}

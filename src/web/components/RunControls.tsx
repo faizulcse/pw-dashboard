@@ -1,4 +1,18 @@
-import { ExternalLink, Eye, EyeOff, Play, Plus, RefreshCw, RotateCcw, SlidersHorizontal, Square, Trash2, Undo2 } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Play,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  SlidersHorizontal,
+  Square,
+  Trash2,
+  Undo2,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ENVIRONMENT_NAME,
@@ -10,7 +24,7 @@ import {
   type RunRequest,
 } from '../../shared/api';
 import type { RunState } from '../../shared/run-state';
-import { getEnvironment, reportUrl } from '../lib/api';
+import { getEnvRunList, getEnvironment, getRunCommand, reportUrl } from '../lib/api';
 import { useControl } from '../lib/control';
 import { cn } from '../lib/format';
 import type { Settings } from '../lib/hooks';
@@ -31,7 +45,13 @@ export function ExecutionButtons({ state, runId }: { state: RunState | null; run
   const noDiscovery = !c.discovery || !!c.discoveryError;
   const failed = failingCount(state);
   const canRunFailed = !c.busy && !!runId && failed > 0 && state?.phase !== 'running';
-  const why = offline ? 'Not connected to the server' : noDiscovery ? (c.discoveryError ?? 'Discovering tests…') : c.busy ? 'A run is in progress' : undefined;
+  const why = offline
+    ? 'Not connected to the server'
+    : noDiscovery
+      ? (c.discoveryError ?? 'Discovering tests…')
+      : c.busy
+        ? 'A run is in progress'
+        : undefined;
 
   return (
     <div className="flex flex-wrap gap-2">
@@ -50,7 +70,11 @@ export function ExecutionButtons({ state, runId }: { state: RunState | null; run
       >
         <RotateCcw size={14} /> Run failed{failed ? ` (${failed})` : ''}
       </Button>
-      <Button disabled={c.busy || offline || noDiscovery} title={why ?? 'Choose projects, tags, files and options'} onClick={() => c.openRunDialog()}>
+      <Button
+        disabled={c.busy || offline || noDiscovery}
+        title={why ?? 'Choose projects, tags, files and options'}
+        onClick={() => c.openRunDialog()}
+      >
         <SlidersHorizontal size={14} /> Run…
       </Button>
       <Button
@@ -138,8 +162,8 @@ export function StopDialog({
       }
     >
       <p>
-        Playwright stops starting new tests and ends the {running ? `${running} running ` : ''}tests as interrupted, then runs teardown.
-        If it is still running after {graceSeconds} s, it is killed.
+        Playwright stops starting new tests and ends the {running ? `${running} running ` : ''}tests as interrupted, then runs teardown. If
+        it is still running after {graceSeconds} s, it is killed.
       </p>
       <p className="mt-2">Results collected so far are kept.</p>
     </Dialog>
@@ -212,6 +236,7 @@ export function RunDialog({
   const [current, setCurrent] = useState<EnvironmentInfo | null>(null);
   const [revealed, setRevealed] = useState(false);
   const [envRows, setEnvRows] = useState<EnvRow[]>([]);
+  const [fileVars, setFileVars] = useState<FileVar[] | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -227,7 +252,16 @@ export function RunDialog({
     setRevealed(!!prefill?.environment);
     setEnvRows(Object.entries(prefill?.env ?? {}).map(([key, value], i) => ({ id: i + 1, key, value, hidden: true })));
     setCurrent(null);
+    setFileVars(null);
     let alive = true;
+    // Enabled on the Environment page; ticked unless the run being repeated left one out.
+    getEnvRunList()
+      .then((list) => {
+        if (!alive) return;
+        const before = new Map((prefill?.fileEnv ?? []).map((c) => [`${c.file}\0${c.key}`, c.include]));
+        setFileVars(list.map((v) => ({ ...v, include: before.get(`${v.file}\0${v.key}`) ?? true })));
+      })
+      .catch(() => alive && setFileVars([]));
     getEnvironment()
       .then((info) => {
         if (!alive) return;
@@ -274,6 +308,7 @@ export function RunDialog({
     ...(headed && { headed }),
     ...(envOverride && { environment: envOverride }),
     ...(Object.keys(extraEnv).length && { env: extraEnv }),
+    ...(fileVars?.length && { fileEnv: fileVars }),
   };
 
   return (
@@ -319,18 +354,43 @@ export function RunDialog({
         />
         <label className="block">
           <span className="mb-1.5 block text-xs font-medium text-ink-2">Title filter (regular expression, optional)</span>
-          <Input value={grep} onChange={(e) => setGrep(e.target.value)} maxLength={200} placeholder="e.g. checkout|cart" className="w-full" />
+          <Input
+            value={grep}
+            onChange={(e) => setGrep(e.target.value)}
+            maxLength={200}
+            placeholder="e.g. checkout|cart"
+            className="w-full"
+          />
         </label>
         <div className="grid grid-cols-2 gap-3">
           <label>
             <span className="mb-1.5 block text-xs font-medium text-ink-2">Workers</span>
-            <Input type="number" min={1} max={64} value={workers} onChange={(e) => setWorkers(e.target.value)} placeholder={String(d.config.workers)} className="w-full" />
+            <Input
+              type="number"
+              min={1}
+              max={64}
+              value={workers}
+              onChange={(e) => setWorkers(e.target.value)}
+              placeholder={String(d.config.workers)}
+              className="w-full"
+            />
           </label>
           <label>
             <span className="mb-1.5 block text-xs font-medium text-ink-2">Retries</span>
-            <Input type="number" min={0} max={10} value={retries} onChange={(e) => setRetries(e.target.value)} placeholder={String(d.config.projects[0]?.retries ?? 0)} className="w-full" />
+            <Input
+              type="number"
+              min={0}
+              max={10}
+              value={retries}
+              onChange={(e) => setRetries(e.target.value)}
+              placeholder={String(d.config.projects[0]?.retries ?? 0)}
+              className="w-full"
+            />
           </label>
         </div>
+        {fileVars && fileVars.length > 0 && (
+          <FileVariables vars={fileVars} setVars={setFileVars} overridden={new Set(Object.keys(extraEnv))} />
+        )}
         <EnvironmentVariables
           value={environment}
           onChange={setEnvironment}
@@ -347,8 +407,135 @@ export function RunDialog({
           Show the browsers (headed)
         </label>
         <p className="text-xs text-ink-2">Stop waits {settings.stopGraceSeconds} s before killing the runner (Settings).</p>
+        <RunCommand request={request} ready={fileVars !== null && matching > 0 && !envInvalid && !rowsInvalid} />
       </div>
     </Dialog>
+  );
+}
+
+/** The terminal command for the current choices, with a Copy button. */
+function RunCommand({ request, ready }: { request: RunRequest; ready: boolean }) {
+  const key = JSON.stringify(request);
+  const [cmd, setCmd] = useState<{ command: string; secrets: number } | null>(null);
+  const [error, setError] = useState<string>();
+  const [copied, setCopied] = useState<'ok' | 'failed' | null>(null);
+
+  useEffect(() => {
+    if (!ready) return;
+    let alive = true;
+    const t = setTimeout(() => {
+      getRunCommand(JSON.parse(key) as RunRequest)
+        .then((c) => {
+          if (!alive) return;
+          setCmd(c);
+          setError(undefined);
+        })
+        .catch((e: Error) => alive && setError(e.message));
+    }, 250);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [key, ready]);
+
+  const copy = async () => {
+    // Fetched only now, so masked values reach the page just for the copy.
+    const full = cmd?.secrets
+      ? getRunCommand(JSON.parse(key) as RunRequest, true).then((c) => c.command)
+      : Promise.resolve(cmd?.command ?? '');
+    try {
+      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard.write) {
+        // A promise keeps the click's permission while the value is fetched (Safari).
+        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': full.then((t) => new Blob([t], { type: 'text/plain' })) })]);
+      } else {
+        await navigator.clipboard.writeText(await full);
+      }
+      setCopied('ok');
+    } catch {
+      setCopied('failed');
+    }
+    setTimeout(() => setCopied(null), 2000);
+  };
+
+  return (
+    <section aria-label="Run command">
+      <div className="mb-1.5 flex items-center gap-2">
+        <span className="text-xs font-medium text-ink-2">Command</span>
+        <span className="text-[11px] text-ink-2">the same run from a terminal in the project folder</span>
+        <Button size="sm" variant="ghost" className="ml-auto" disabled={!cmd || !ready || !!error} onClick={() => void copy()}>
+          {copied === 'ok' ? <Check size={13} /> : <Copy size={13} />}
+          {copied === 'ok' ? 'Copied' : copied === 'failed' ? 'Copy failed' : 'Copy'}
+        </Button>
+      </div>
+      <pre className="max-h-32 overflow-auto rounded-md border border-line bg-surface-2 px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap text-ink">
+        {!ready ? 'Fix the choices above to see the command.' : error ? error : (cmd?.command ?? '…')}
+      </pre>
+      {ready && !error && cmd && cmd.secrets > 0 && (
+        <p className="mt-1 text-xs text-ink-2">
+          {cmd.secrets} value{cmd.secrets === 1 ? ' is' : 's are'} masked here; Copy includes {cmd.secrets === 1 ? 'it' : 'them'}.
+        </p>
+      )}
+    </section>
+  );
+}
+
+interface FileVar {
+  file: string;
+  key: string;
+  include: boolean;
+}
+
+/** The variables enabled on the Environment page: tick the ones this run gets. */
+function FileVariables({ vars, setVars, overridden }: { vars: FileVar[]; setVars: (v: FileVar[]) => void; overridden: Set<string> }) {
+  const on = vars.filter((v) => v.include).length;
+  const toggle = (i: number, include: boolean) => setVars(vars.map((v, j) => (j === i ? { ...v, include } : v)));
+  return (
+    <fieldset>
+      <legend className="mb-1.5 flex w-full items-center gap-2 text-xs font-medium text-ink-2">
+        Variables from .env files
+        <span className="font-normal tabular">
+          ({on} of {vars.length} on)
+        </span>
+        <span className="ml-auto flex gap-2 font-normal">
+          <button
+            type="button"
+            className="underline-offset-2 hover:underline"
+            onClick={() => setVars(vars.map((v) => ({ ...v, include: true })))}
+          >
+            All
+          </button>
+          <button
+            type="button"
+            className="underline-offset-2 hover:underline"
+            onClick={() => setVars(vars.map((v) => ({ ...v, include: false })))}
+          >
+            None
+          </button>
+        </span>
+      </legend>
+      <div className="max-h-44 overflow-y-auto rounded-md border border-line">
+        {vars.map((v, i) => (
+          <label
+            key={`${v.file}/${v.key}`}
+            className="flex items-center gap-2.5 border-b border-line/60 px-2.5 py-1.5 text-sm last:border-0 hover:bg-surface-2"
+          >
+            <input
+              type="checkbox"
+              checked={v.include}
+              onChange={(e) => toggle(i, e.target.checked)}
+              className="size-4 accent-[var(--accent)]"
+              aria-label={`Use ${v.key} from ${v.file} in this run`}
+            />
+            <span className={cn('font-mono', !v.include && 'text-ink-2 line-through')}>{v.key}</span>
+            {overridden.has(v.key) && <span className="text-[11px] text-ink-2">(set below for this run)</span>}
+            <span className="ml-auto font-mono text-[11px] text-ink-2">{v.file}</span>
+          </label>
+        ))}
+      </div>
+      <p className="mt-1 text-xs text-ink-2">
+        Unticked variables are left empty for this run. Choose which variables are listed on the Environment page.
+      </p>
+    </fieldset>
   );
 }
 
@@ -407,7 +594,9 @@ function EnvironmentVariables({
     <fieldset>
       <legend className="mb-1.5 text-xs font-medium text-ink-2">Environment variables for this run</legend>
       <div className="overflow-hidden rounded-md border border-line">
-        <div className={cn(grid, 'border-b border-line bg-surface-2 px-2.5 py-1.5 text-[11px] font-medium tracking-wide text-ink-2 uppercase')}>
+        <div
+          className={cn(grid, 'border-b border-line bg-surface-2 px-2.5 py-1.5 text-[11px] font-medium tracking-wide text-ink-2 uppercase')}
+        >
           <span>Key</span>
           <span>Value</span>
           <span className="sr-only">Actions</span>
@@ -562,7 +751,11 @@ export function DiscoveryBadge() {
       ) : (
         'Discovering tests…'
       )}
-      <button onClick={() => void c.refreshDiscovery()} className="rounded p-1 hover:bg-surface-2 hover:text-ink" aria-label="Discover tests again">
+      <button
+        onClick={() => void c.refreshDiscovery()}
+        className="rounded p-1 hover:bg-surface-2 hover:text-ink"
+        aria-label="Discover tests again"
+      >
         <RefreshCw size={12} />
       </button>
     </span>

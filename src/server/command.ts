@@ -1,0 +1,65 @@
+/**
+ * The terminal command equivalent to a Run dialog choice, shown in the
+ * dialog with a Copy button. Built from the validated run, so it matches
+ * what the dashboard starts (without pw-monitor's reporter wrapper).
+ */
+import path from 'node:path';
+import type { FileEnvChoice } from './envfile';
+import type { ValidatedRun } from './validate';
+
+const DEFAULT_CONFIG = /^playwright\.config\.(ts|js|mjs|cjs|mts|cts)$/;
+export const MASKED = '•••';
+
+/** POSIX shell quoting: plain when safe, else single quotes. */
+export function shellQuote(s: string): string {
+  if (s === '') return "''";
+  if (/^[A-Za-z0-9_@%+=:,./-]+$/.test(s)) return s;
+  return `'${s.replace(/'/g, `'\\''`)}'`;
+}
+
+export interface RunCommand {
+  command: string;
+  /** How many values are masked in `command` (a copy with reveal shows them). */
+  secrets: number;
+}
+
+/**
+ * @param run the validated run (args, env, request)
+ * @param picked the Run dialog's .env choices with their resolved values
+ * @param reveal include secret values instead of masking them
+ */
+export function runCommand(
+  run: ValidatedRun,
+  picked: { env: Record<string, string>; choices: FileEnvChoice[] },
+  project: { dir: string; configFile: string },
+  reveal: boolean,
+): RunCommand {
+  // name -> [value, secret]; later entries win, in the order the server applies them.
+  const vars = new Map<string, [string, boolean]>();
+  for (const c of picked.choices) {
+    // .env is loaded by the project itself: a ticked one needs nothing.
+    if (!c.include) vars.set(c.key, ['', false]);
+    else if (c.file !== '.env') vars.set(c.key, [picked.env[c.key] ?? '', true]);
+  }
+  for (const k of run.request.envKeys ?? []) vars.set(k, [run.env[k] ?? '', true]);
+  if (run.request.environment) {
+    vars.set('TEST_ENV', [run.request.environment, false]);
+    vars.set('ENVIRONMENT', [run.request.environment, false]);
+  }
+
+  let secrets = 0;
+  const assignments = [...vars].map(([k, [v, secret]]) => {
+    if (secret && v !== '' && !reveal) {
+      secrets++;
+      return `${k}=${MASKED}`;
+    }
+    return `${k}=${shellQuote(v)}`;
+  });
+
+  const config = path.relative(project.dir, project.configFile);
+  const configArgs = DEFAULT_CONFIG.test(config) ? [] : ['-c', config];
+  const command = [...assignments, 'npx', 'playwright', 'test', ...configArgs, ...run.args].map((p, i) =>
+    i < assignments.length || ['npx', 'playwright', 'test'].includes(p) ? p : shellQuote(p),
+  );
+  return { command: command.join(' '), secrets };
+}

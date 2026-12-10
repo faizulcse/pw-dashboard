@@ -27,6 +27,12 @@ export interface RunRequest {
   env?: Record<string, string>;
   /** In a stored run: the names of `env`. Values are never stored. */
   envKeys?: string[];
+  /**
+   * Variables from the project's .env files, picked in the Run dialog: a
+   * ticked one gets the file's value (read by the server), an unticked one
+   * is set empty for the run. Names only; values are never stored.
+   */
+  fileEnv?: { file: string; key: string; include: boolean }[];
   /** Seconds between the stop signal and killing the runner (1–120). */
   stopGraceSeconds?: number;
 }

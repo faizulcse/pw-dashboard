@@ -227,3 +227,47 @@ export async function cancelRemoteJob(id: string): Promise<void> {
 export async function listClones(): Promise<ClonedRepo[]> {
   return json<ClonedRepo[]>(await fetch('/api/remote/clones'));
 }
+
+/* ---------- the project's .env files ---------- */
+
+export interface EnvFileView {
+  dir: string;
+  file: string;
+  exists: boolean;
+  files: string[];
+  git: { ignored: boolean; tracked: boolean } | null;
+  /** run: shown in the Run dialog; null: cannot be. */
+  entries: { key: string; length: number; blocked?: string; run: boolean | null }[];
+}
+
+export async function getEnvFile(file: string): Promise<EnvFileView> {
+  return json<EnvFileView>(await fetch(`/api/env?file=${encodeURIComponent(file)}`, { cache: 'no-store' }));
+}
+
+/** One value, only when asked for (Reveal / Edit). */
+export async function getEnvValue(file: string, key: string): Promise<{ value: string }> {
+  return json<{ value: string }>(await fetch(`/api/env/value?file=${encodeURIComponent(file)}&key=${encodeURIComponent(key)}`, { cache: 'no-store' }));
+}
+
+export async function setEnvVar(body: { file: string; key: string; value: string; previousKey?: string; create?: boolean }): Promise<EnvFileView> {
+  return json<EnvFileView>(await post('/api/env/set', body));
+}
+
+export async function deleteEnvVar(body: { file: string; key: string }): Promise<EnvFileView> {
+  return json<EnvFileView>(await post('/api/env/delete', body));
+}
+
+/** Turns a variable's Run column (shown in the Run dialog) on or off. */
+export async function setEnvRun(body: { file: string; key: string; run: boolean }): Promise<EnvFileView> {
+  return json<EnvFileView>(await post('/api/env/run', body));
+}
+
+/** The .env variables the Run dialog offers (names only). */
+export async function getEnvRunList(): Promise<{ file: string; key: string }[]> {
+  return json<{ file: string; key: string }[]>(await fetch('/api/env/run-list', { cache: 'no-store' }));
+}
+
+/** The terminal command for a Run dialog choice; reveal includes the masked values (for Copy). */
+export async function getRunCommand(request: RunRequest, reveal = false): Promise<{ command: string; secrets: number }> {
+  return json<{ command: string; secrets: number }>(await post('/api/runs/command', { request, reveal }));
+}

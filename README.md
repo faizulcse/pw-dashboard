@@ -56,6 +56,31 @@ dashboard uses that version. Runs are stored in
 output, screenshots / videos / traces, HTML report), or under
 `PW_MONITOR_DATA_DIR`.
 
+### Environment variables
+
+The **Environment** page in the sidebar edits the project's `.env` file (or
+another `.env.<name>` next to it): a table of Key, Value (masked), Reveal,
+Edit and Delete, with **Add new environment variable** above it. The project
+loads the file itself (`process.loadEnvFile` or dotenv), so runs from the
+dashboard and from a terminal both see the changes; the Run dialog's
+variables still override them for one run.
+
+- Comments, blank lines, order and `export` prefixes in the file are kept;
+  values are quoted as needed so Node's loader reads them back exactly.
+- Values are fetched only for Reveal / Edit and never logged. A new file is
+  readable by you only (mode 600).
+- The **Run dialog** column (Enabled / Disabled) chooses which variables the
+  Run dialog lists under "Variables from .env files", each with a checkbox:
+  a ticked one gets the file's value, an unticked one is left empty for that
+  run (the project's `.env` loading does not overwrite a variable that is
+  already set). `.env` variables start enabled; those in other `.env.*`
+  files start disabled, and when enabled and ticked they are passed to the
+  run by the server. The choice is kept in the dashboard's data, not in the
+  file; a run's record keeps only the names and ticks.
+- A warning shows when the file is tracked by git or not in `.gitignore`.
+- Names pw-monitor or Node depend on (`PW_MONITOR_*`, `PATH`, `NODE_OPTIONS`,
+  …) are shown read-only and cannot be added.
+
 ### Projects from GitHub
 
 On the Configuration page (and the first-start screen), **GitHub repository**
@@ -87,7 +112,10 @@ install failures) say what to do and offer **Retry**.
 - **Run:** Start all; Run failed (the failed tests of the run you are
   viewing); Run… (projects, tags, files, title filter, workers, retries,
   headed, environment variables); Run selected (tick tests in Live Execution). One run
-  at a time.
+  at a time. The Run… dialog shows the same run as a terminal command
+  (`npx playwright test …`, built by the server from the same checks) with
+  **Copy**; values from `.env.*` files and added variables are masked on
+  screen and fetched only when you copy.
 - **Environment variables:** Run… lists them as key / value rows. The
   `ENVIRONMENT` row shows the current value, hidden until you reveal it, and
   can be changed for the run (it also sets `TEST_ENV`). **Add variable**

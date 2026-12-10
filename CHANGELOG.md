@@ -4,6 +4,19 @@
 
 ### Added
 
+- Run dialog: the equivalent terminal command (`npx playwright test …`
+  with its variables), updated as options change, with Copy. Secret
+  values are masked on screen and fetched only for the copy.
+- Environment page (sidebar): the project's .env as a table (Key, masked
+  Value, Reveal, Edit, Delete) with Add new environment variable above
+  it; rename and change in place, delete with a second click. Keeps the
+  file's comments, order and export prefixes, quotes values so
+  process.loadEnvFile reads them back exactly, writes atomically (new
+  files mode 600), warns when the file is tracked or not git-ignored,
+  and refuses names pw-monitor or Node depend on. A Run dialog column
+  (Enabled / Disabled) lists variables in the Run dialog, where each run
+  ticks the ones it gets; unticked ones are empty for that run, values
+  are read by the server and never stored.
 - Projects from GitHub: a GitHub repository option next to Local folder
   checks a repository URL (branches and default branch through git, so no
   API rate limit), clones the chosen branch into a folder inside home

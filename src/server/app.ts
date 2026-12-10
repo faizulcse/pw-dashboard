@@ -31,6 +31,8 @@ import { readEvents } from './tail';
 import { currentEnvironment } from './environment';
 import { RequestError, validateRunRequest } from './validate';
 import { PdfError, readProfile, readRecord, renderPdf, writeProfile, writeRecord } from './signoff';
+import { runCommand } from './command';
+import { EnvFileError, EnvFiles } from './envfile';
 import { Remote, RemoteError } from './remote';
 import { listFolder, type Workspace } from './workspace';
 
@@ -82,7 +84,15 @@ export function createApp(opts: AppOptions): express.Express {
   app.use(express.json({ limit: '256kb' }));
 
   // Before a project is chosen only these work; the dashboard shows the project picker.
-  const withoutProject = new Set(['/api/status', '/api/projects/recent', '/api/folders', '/api/project', '/api/server/stop', '/api/server/restart', '/api/server']);
+  const withoutProject = new Set([
+    '/api/status',
+    '/api/projects/recent',
+    '/api/folders',
+    '/api/project',
+    '/api/server/stop',
+    '/api/server/restart',
+    '/api/server',
+  ]);
   app.use('/api', (req: Request, res: Response, next: NextFunction) => {
     const p = req.baseUrl + req.path;
     if (ws.ready || withoutProject.has(p) || p.startsWith('/api/remote/')) return next();
@@ -108,6 +118,55 @@ export function createApp(opts: AppOptions): express.Express {
     res.on('finish', () => setTimeout(opts.shutdown, 100));
   });
 
+  // ---------- the project's .env files ----------
+  const envFiles = new EnvFiles(
+    () => ws.project.dir,
+    () => ws.project.dataDir,
+  );
+  const envRoute =
+    (fn: (req: Request) => unknown) =>
+    async (req: Request, res: Response): Promise<void> => {
+      try {
+        res.json(await fn(req));
+      } catch (e) {
+        if (e instanceof EnvFileError) return void res.status(e.status).json({ error: e.message });
+        res.status(500).json({ error: (e as Error).message });
+      }
+    };
+  app.get(
+    '/api/env',
+    envRoute((req) => envFiles.view(req.query.file)),
+  );
+  app.get(
+    '/api/env/value',
+    envRoute((req) => envFiles.value(req.query.file, req.query.key)),
+  );
+  app.post(
+    '/api/env/set',
+    envRoute(async (req) => {
+      envFiles.set((req.body ?? {}) as Record<string, unknown>);
+      return envFiles.view((req.body as { file?: unknown })?.file);
+    }),
+  );
+  app.get(
+    '/api/env/run-list',
+    envRoute(() => envFiles.runList()),
+  );
+  app.post(
+    '/api/env/run',
+    envRoute(async (req) => {
+      envFiles.setRun((req.body ?? {}) as Record<string, unknown>);
+      return envFiles.view((req.body as { file?: unknown })?.file);
+    }),
+  );
+  app.post(
+    '/api/env/delete',
+    envRoute(async (req) => {
+      envFiles.delete((req.body ?? {}) as Record<string, unknown>);
+      return envFiles.view((req.body as { file?: unknown })?.file);
+    }),
+  );
+
   // ---------- projects from GitHub ----------
   const remote = new Remote(ws.dataRoot, ws.reporterPath);
   const remoteRoute =
@@ -121,15 +180,42 @@ export function createApp(opts: AppOptions): express.Express {
         res.status(500).json({ error: (e as Error).message });
       }
     };
-  app.get('/api/remote/auth', remoteRoute(() => remote.auth()));
-  app.post('/api/remote/auth/token', remoteRoute((req) => remote.connectToken((req.body as { token?: unknown })?.token)));
-  app.post('/api/remote/auth/gh', remoteRoute(() => remote.connectGh()));
-  app.post('/api/remote/auth/disconnect', remoteRoute(() => remote.disconnect()));
-  app.post('/api/remote/clone-root', remoteRoute((req) => remote.setCloneRoot((req.body as { dir?: unknown })?.dir)));
-  app.post('/api/remote/inspect', remoteRoute((req) => remote.inspect((req.body as { url?: unknown })?.url)));
-  app.post('/api/remote/clone', remoteRoute((req) => remote.clone((req.body ?? {}) as Record<string, unknown>)));
-  app.post('/api/remote/install', remoteRoute((req) => remote.install((req.body ?? {}) as Record<string, unknown>)));
-  app.get('/api/remote/clones', remoteRoute(() => remote.clones()));
+  app.get(
+    '/api/remote/auth',
+    remoteRoute(() => remote.auth()),
+  );
+  app.post(
+    '/api/remote/auth/token',
+    remoteRoute((req) => remote.connectToken((req.body as { token?: unknown })?.token)),
+  );
+  app.post(
+    '/api/remote/auth/gh',
+    remoteRoute(() => remote.connectGh()),
+  );
+  app.post(
+    '/api/remote/auth/disconnect',
+    remoteRoute(() => remote.disconnect()),
+  );
+  app.post(
+    '/api/remote/clone-root',
+    remoteRoute((req) => remote.setCloneRoot((req.body as { dir?: unknown })?.dir)),
+  );
+  app.post(
+    '/api/remote/inspect',
+    remoteRoute((req) => remote.inspect((req.body as { url?: unknown })?.url)),
+  );
+  app.post(
+    '/api/remote/clone',
+    remoteRoute((req) => remote.clone((req.body ?? {}) as Record<string, unknown>)),
+  );
+  app.post(
+    '/api/remote/install',
+    remoteRoute((req) => remote.install((req.body ?? {}) as Record<string, unknown>)),
+  );
+  app.get(
+    '/api/remote/clones',
+    remoteRoute(() => remote.clones()),
+  );
   app.get(
     '/api/remote/jobs/:id',
     remoteRoute((req) => {
@@ -138,7 +224,10 @@ export function createApp(opts: AppOptions): express.Express {
       return j;
     }),
   );
-  app.post('/api/remote/jobs/:id/cancel', remoteRoute((req) => ({ cancelled: remote.cancel(String(req.params.id)) })));
+  app.post(
+    '/api/remote/jobs/:id/cancel',
+    remoteRoute((req) => ({ cancelled: remote.cancel(String(req.params.id)) })),
+  );
 
   // Restarts the server in place (same port, current project). A run in
   // progress keeps going and the new server re-attaches to it.
@@ -218,15 +307,50 @@ export function createApp(opts: AppOptions): express.Express {
 
   app.get('/api/runs', (_req, res) => void res.json({ project: ws.project.dir, runs: ws.manager.store.list() }));
 
+  /** Validates a Run dialog request; .env choices are resolved here, so values never pass through the page. */
+  const prepareRun = (raw: unknown, discovery: NonNullable<typeof ws.discovery>) => {
+    const { fileEnv, ...body } = (raw ?? {}) as Record<string, unknown>;
+    let picked: ReturnType<EnvFiles['resolve']>;
+    try {
+      picked = envFiles.resolve(fileEnv);
+    } catch (e) {
+      if (e instanceof EnvFileError) throw new RequestError(e.message);
+      throw e;
+    }
+    const run = validateRunRequest(body, discovery, (runId) =>
+      ws.manager.store.exists(runId) ? failingTestIds(readEvents(ws.manager.store.eventsFile(runId))) : null,
+    );
+    if (picked.choices.length) {
+      // The dialog's own rows and ENVIRONMENT win over the file's values.
+      run.env = { ...picked.env, ...run.env };
+      run.request = { ...run.request, fileEnv: picked.choices };
+    }
+    return { run, picked };
+  };
+
+  // The equivalent terminal command, for the Run dialog. Secret values are masked unless reveal is true (Copy).
+  app.post('/api/runs/command', (req, res) => {
+    const discovery = ws.discovery;
+    if (!discovery || discovery.error) {
+      return void res.status(503).json({ error: discovery?.error ?? 'discovery has not finished yet' });
+    }
+    try {
+      const { reveal, request } = (req.body ?? {}) as { reveal?: unknown; request?: unknown };
+      const { run, picked } = prepareRun(request, discovery);
+      res.json(runCommand(run, picked, ws.project, reveal === true));
+    } catch (e) {
+      if (e instanceof RequestError) return void res.status(400).json({ error: e.message });
+      res.status(500).json({ error: (e as Error).message });
+    }
+  });
+
   app.post('/api/runs', (req, res) => {
     const discovery = ws.discovery;
     if (!discovery || discovery.error) {
       return void res.status(503).json({ error: discovery?.error ?? 'discovery has not finished yet' });
     }
     try {
-      const run = validateRunRequest(req.body, discovery, (runId) =>
-        ws.manager.store.exists(runId) ? failingTestIds(readEvents(ws.manager.store.eventsFile(runId))) : null,
-      );
+      const { run } = prepareRun(req.body, discovery);
       const meta = ws.manager.start(run);
       res.status(202).json(meta);
     } catch (e) {
