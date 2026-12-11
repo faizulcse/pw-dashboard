@@ -322,8 +322,11 @@ options it used, defaults included.
 
 Tests can read a one-time code from the SMS inbox of an **Android phone**
 plugged into the machine that runs them, with USB debugging on. It needs
-`adb` (Android platform-tools) and pw-dashboard installed in the test
-project (`npm install --save-dev pw-dashboard`).
+`adb` (Android platform-tools; on macOS `brew install --cask
+android-platform-tools`) and pw-dashboard installed in the test project
+(`npm install --save-dev pw-dashboard`). Without adb nothing else breaks:
+the page shows how to install it, and `receiveOtp` fails the test with the
+same explanation.
 
 ```ts
 import { receiveOtp } from 'pw-dashboard/otp';
@@ -345,7 +348,7 @@ adb read the SMS inbox, and keeps the settings every dashboard run gets
 | Code pattern | `\b(\d{4,8})\b`: the first 4–8 digit number (the first group is the code) |
 | Timeout | 60 s |
 | Check every | 1500 ms |
-| adb path | found on `PATH`, `ANDROID_HOME`, `ANDROID_SDK_ROOT` or the usual SDK folders |
+| adb path | found on `PATH`, `ANDROID_HOME`, `ANDROID_SDK_ROOT`, the usual SDK folders or Homebrew's folders; a path set here must be an executable file |
 
 Options passed to `receiveOtp(send, options)` win over them; for more
 control use `smsMark()` and `waitForOtp(mark, options)`. **Wait for the next

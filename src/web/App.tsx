@@ -166,6 +166,7 @@ function usePhoneBadge(onPage: boolean): { label: string; color: string; title: 
           : 'adb cannot read its SMS inbox';
     return { label: 'Check', color: 'var(--st-flaky)', title: `A phone is connected, but ${why}` };
   }
+  if (status.adbMissing) return { label: 'Off', color: 'var(--ink-3)', title: 'adb is not available: open Phone OTP to see how to fix it' };
   return { label: 'Off', color: 'var(--ink-3)', title: status.error ?? 'No phone connected' };
 }
 

@@ -56,6 +56,44 @@ test('signs in with an SMS code', async ({ page }) => {
   await page.getByLabel('OTP').fill(otp);
 });`;
 
+const BREW = 'brew install --cask android-platform-tools';
+
+/** adb is not installed, or the adb path setting is wrong: what to do. */
+function AdbMissing({ error }: { error?: string }) {
+  const mac = navigator.userAgent.includes('Mac');
+  return (
+    <div className="space-y-2 rounded-md border border-line bg-surface-2 p-3">
+      <p className="flex items-center gap-2 font-medium text-ink">
+        <XCircle size={16} className="shrink-0" style={{ color: 'var(--st-failed)' }} /> adb is not available
+      </p>
+      {error && <p className="text-xs text-ink-2">{error}</p>}
+      <ol className="list-decimal space-y-1 pl-5 text-xs text-ink-2">
+        <li>
+          Install Android platform-tools
+          {mac ? (
+            <>
+              {' '}
+              with Homebrew: <code className="rounded bg-surface px-1 py-0.5 font-mono text-ink">{BREW}</code>{' '}
+              <button type="button" className="font-medium text-accent-ink hover:underline" onClick={() => void navigator.clipboard.writeText(BREW)}>
+                Copy
+              </button>
+              , or{' '}
+            </>
+          ) : (
+            ': '
+          )}
+          <a className="font-medium text-accent-ink hover:underline" href="https://developer.android.com/tools/releases/platform-tools" target="_blank" rel="noreferrer">
+            download it from Android
+          </a>
+          . Android Studio's SDK Manager installs it too.
+        </li>
+        <li>If adb is somewhere else, set its full path in the adb path setting below and save.</li>
+        <li>Click Check again.</li>
+      </ol>
+    </div>
+  );
+}
+
 export function PhoneOtpPage() {
   const [status, setStatus] = useState<PhoneStatus | null>(null);
   const [checking, setChecking] = useState(false);
@@ -165,6 +203,8 @@ export function PhoneOtpPage() {
         <div className="space-y-2 border-t border-line px-4 py-3 text-sm">
           {!status ? (
             <p className="text-ink-2">Looking for adb and phones…</p>
+          ) : status.adbMissing ? (
+            <AdbMissing error={status.error} />
           ) : (
             <>
               <p className="text-xs text-ink-2">
@@ -289,7 +329,12 @@ export function PhoneOtpPage() {
                 </Button>
               </>
             ) : (
-              <Button variant="default" onClick={() => void tryIt()} disabled={invalid || ready.length === 0} title={ready.length ? undefined : 'Connect a phone first'}>
+              <Button
+                variant="default"
+                onClick={() => void tryIt()}
+                disabled={invalid || ready.length === 0}
+                title={ready.length ? undefined : status?.adbMissing ? 'Install adb first' : 'Connect a phone first'}
+              >
                 <Smartphone size={14} /> Wait for the next OTP
               </Button>
             )}

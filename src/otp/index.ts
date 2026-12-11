@@ -47,26 +47,70 @@ function settings(o: OtpOptions = {}): OtpOptions & typeof DEFAULTS {
   };
 }
 
+/** adb, or its path, is missing or not a program: thrown by findAdb and the calls that need adb. */
+export class AdbNotFoundError extends Error {
+  readonly code = 'ADB_NOT_FOUND';
+}
+
+const ADB = process.platform === 'win32' ? 'adb.exe' : 'adb';
+
+/** Why `file` cannot be run as adb, or undefined when it can. */
+function notRunnable(file: string): string | undefined {
+  let st: fs.Stats;
+  try {
+    st = fs.statSync(file);
+  } catch {
+    return 'there is no such file';
+  }
+  if (!st.isFile()) return 'it is a folder, not a program';
+  if (process.platform === 'win32') return undefined;
+  try {
+    fs.accessSync(file, fs.constants.X_OK);
+    return undefined;
+  } catch {
+    return 'it is not executable (chmod +x)';
+  }
+}
+
 export function findAdb(adbPath?: string): string {
-  if (adbPath) return adbPath;
+  if (adbPath) {
+    const why = notRunnable(adbPath);
+    if (why) throw new AdbNotFoundError(`The adb path ${adbPath} cannot be used: ${why}. Fix the adb path setting, or leave it empty to find adb on its own.`);
+    return adbPath;
+  }
+  const home = os.homedir();
   const dirs = [
     ...(process.env.PATH ?? '').split(path.delimiter),
     ...[process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT].filter(Boolean).map((d) => path.join(d!, 'platform-tools')),
-    path.join(os.homedir(), 'Library/Android/sdk/platform-tools'),
-    path.join(os.homedir(), 'Android/Sdk/platform-tools'),
+    path.join(home, 'Library/Android/sdk/platform-tools'),
+    path.join(home, 'Android/Sdk/platform-tools'),
+    ...(process.env.LOCALAPPDATA ? [path.join(process.env.LOCALAPPDATA, 'Android/Sdk/platform-tools')] : []),
+    // Homebrew's folders: a dashboard started from outside a shell may not have them on its PATH.
+    '/opt/homebrew/bin',
+    '/usr/local/bin',
   ];
   for (const d of dirs) {
-    const f = d && path.join(d, 'adb');
-    if (f && fs.existsSync(f)) return f;
+    const f = d && path.join(d, ADB);
+    if (f && !notRunnable(f)) return f;
   }
-  throw new Error('adb not found: install Android platform-tools, or set adbPath');
+  throw new AdbNotFoundError(
+    'adb (Android platform-tools) is not installed, or not where pw-dashboard looks: the PATH, ANDROID_HOME, ANDROID_SDK_ROOT and the usual Android SDK folders. ' +
+      (process.platform === 'darwin' ? 'Install it with: brew install --cask android-platform-tools. ' : 'Install Android platform-tools. ') +
+      'Or set the adb path setting to it.',
+  );
 }
 
 function run(adb: string, args: string[]): Promise<string> {
+  const what = `adb ${args[0] === '-s' ? args[2] : args[0]}`;
   return new Promise((resolve, reject) =>
-    execFile(adb, args, { timeout: 15_000, maxBuffer: 8 << 20 }, (err, stdout, stderr) =>
-      err ? reject(new Error(`adb ${args[0] === '-s' ? args[2] : args[0]} failed: ${(stderr || err.message).trim().split('\n')[0]}`)) : resolve(stdout),
-    ),
+    execFile(adb, args, { timeout: 15_000, maxBuffer: 8 << 20 }, (err, stdout, stderr) => {
+      if (!err) return resolve(stdout);
+      const code = (err as NodeJS.ErrnoException).code;
+      // Gone or not runnable since it was found (uninstalled, permissions changed).
+      if (code === 'ENOENT' || code === 'EACCES') return reject(new AdbNotFoundError(`${adb} cannot be run (${code}): reinstall Android platform-tools, or fix the adb path setting.`));
+      if ((err as { killed?: boolean }).killed) return reject(new Error(`${what} did not answer within 15 s: unplug the phone and plug it in again, or run adb kill-server.`));
+      reject(new Error(`${what} failed: ${(stderr || err.message).trim().split('\n')[0]}`));
+    }),
   );
 }
 
@@ -185,12 +229,13 @@ export async function phoneStatus(adbPath?: string): Promise<PhoneStatus> {
   try {
     adb = findAdb(adbPath);
   } catch (e) {
-    return { error: (e as Error).message, devices: [] };
+    return { error: (e as Error).message, adbMissing: true, devices: [] };
   }
   let devices: Device[];
   try {
     devices = await listDevices(adb);
   } catch (e) {
+    if (e instanceof AdbNotFoundError) return { error: e.message, adbMissing: true, devices: [] };
     return { adb, error: (e as Error).message, devices: [] };
   }
   const prop = (serial: string, name: string) => run(adb, ['-s', serial, 'shell', `getprop ${name}`]).then((x) => x.trim() || undefined, () => undefined);

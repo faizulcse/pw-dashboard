@@ -24,6 +24,8 @@ export const OTP_DEFAULTS = { pattern: '\\b(\\d{4,8})\\b', timeoutSeconds: 60, p
 export interface PhoneStatus {
   adb?: string;
   error?: string;
+  /** adb was not found (or the adb path setting is not a program): the page shows how to install it. */
+  adbMissing?: boolean;
   devices: { serial: string; state: string; model?: string; manufacturer?: string; android?: string; sms?: 'ok' | 'denied' }[];
 }
 

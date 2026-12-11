@@ -9,6 +9,12 @@
   page) and **Run details** (its run and metadata cards) tabs, before
   Terminal, each config tab with a run dropdown. **Phone OTP** is listed
   under Explorer Project in the sidebar, without the run header.
+- **Phone OTP** without adb: the page explains how to install it (or fix
+  the adb path setting) in place of a raw spawn error, a wrong adb path is
+  no longer shown as found, and adb is also looked for in Homebrew's
+  folders and as adb.exe on Windows. Tests get the same explanation.
+- **Print** on a sign-off opens the report without starting the print
+  dialog; its own Print button does.
 - The **Sign-off report** page has two tabs: **Sign off a run** (the runs,
   open by default) and **Sign-off settings** (the details and criteria). Run settings and
   Configuration left the sidebar (#/runsettings and #/config still open
