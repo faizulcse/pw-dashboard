@@ -4,6 +4,7 @@
  * what the dashboard starts (without pw-dashboard's reporter wrapper).
  */
 import path from 'node:path';
+import { TEST_DATA_ENV } from '../shared/api';
 import type { FileEnvChoice } from './envfile';
 import type { ValidatedRun } from './validate';
 
@@ -44,6 +45,8 @@ export function runCommand(
     else if (c.file !== '.env' || vars.has(c.key)) vars.set(c.key, [picked.env[c.key] ?? '', true]);
   }
   for (const k of run.request.envKeys ?? []) vars.set(k, [run.env[k] ?? '', true]);
+  // Test data is not secret: shown as it is.
+  if (run.env[TEST_DATA_ENV] !== undefined) vars.set(TEST_DATA_ENV, [run.env[TEST_DATA_ENV], false]);
   if (run.request.environment) {
     vars.set('TEST_ENV', [run.request.environment, false]);
     vars.set('ENVIRONMENT', [run.request.environment, false]);

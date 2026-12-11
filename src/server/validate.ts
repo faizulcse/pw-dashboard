@@ -9,7 +9,12 @@ import {
   ENV_KEY,
   MAX_ENV_VALUE,
   MAX_ENV_VARS,
+  MAX_TEST_DATA,
+  MAX_TEST_DATA_VALUE,
+  TEST_DATA_ENV,
+  TEST_DATA_KEY,
   reservedEnvKey,
+  type TestDataRow,
   type Discovery,
   type RunRequest,
 } from '../shared/api';
@@ -61,6 +66,7 @@ const KNOWN = new Set([
   'slowMo',
   'environment',
   'env',
+  'testData',
   'stopGraceSeconds',
 ]);
 
@@ -166,7 +172,30 @@ export function validateRunRequest(
     }
   }
 
+  // Test data: every row is kept (unchecked ones too); the enabled ones reach the tests as one JSON object.
+  const testData: TestDataRow[] = [];
+  if (raw.testData !== undefined) {
+    if (!Array.isArray(raw.testData)) throw new RequestError('testData must be a list of key / value rows');
+    if (raw.testData.length > MAX_TEST_DATA) throw new RequestError(`at most ${MAX_TEST_DATA} test data rows`);
+    const seen = new Set<string>();
+    for (const row of raw.testData as unknown[]) {
+      const r = (row ?? {}) as Record<string, unknown>;
+      if (typeof r.key !== 'string' || !TEST_DATA_KEY.test(r.key)) {
+        throw new RequestError('test data keys use letters, digits, _ $ . and -, start with a letter, _ or $, and are at most 64 long');
+      }
+      if (seen.has(r.key)) throw new RequestError(`test data key ${r.key} is in the list twice`);
+      seen.add(r.key);
+      if (typeof r.value !== 'string' || r.value.length > MAX_TEST_DATA_VALUE || r.value.includes('\0')) {
+        throw new RequestError(`test data ${r.key}: the value must be text of at most ${MAX_TEST_DATA_VALUE} characters`);
+      }
+      if (typeof r.enabled !== 'boolean') throw new RequestError(`test data ${r.key}: enabled must be true or false`);
+      testData.push({ key: r.key, value: r.value, enabled: r.enabled });
+    }
+  }
+  const enabledData = testData.filter((r) => r.enabled);
+
   const env: Record<string, string> = { ...extra };
+  if (enabledData.length) env[TEST_DATA_ENV] = JSON.stringify(Object.fromEntries(enabledData.map((r) => [r.key, r.value])));
   // Read by the run's wrapper config (it sets launchOptions.slowMo in every project).
   if (slowMo) env[SLOW_MO_ENV] = String(slowMo);
   if (environment) {
@@ -187,6 +216,7 @@ export function validateRunRequest(
     ...(slowMo && { slowMo }),
     ...(environment && { environment }),
     ...(Object.keys(extra).length && { envKeys: Object.keys(extra) }),
+    ...(testData.length && { testData }),
     stopGraceSeconds: graceSeconds,
   };
   return { args, env, graceSeconds, request };

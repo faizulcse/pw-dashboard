@@ -5,6 +5,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  Pencil,
   Play,
   Plus,
   RefreshCw,
@@ -22,10 +23,15 @@ import {
   ENV_KEY,
   MAX_ENV_VALUE,
   MAX_ENV_VARS,
+  MAX_TEST_DATA,
+  MAX_TEST_DATA_VALUE,
+  TEST_DATA_ENV,
+  TEST_DATA_KEY,
   reservedEnvKey,
   type Discovery,
   type EnvironmentInfo,
   type RunRequest,
+  type TestDataRow,
 } from '../../shared/api';
 import type { RunState } from '../../shared/run-state';
 import { getEnvFile, getEnvFileNames, getEnvRunList, getEnvironment, getRunCommand, reportUrl } from '../lib/api';
@@ -279,7 +285,7 @@ const SLOW_MO_OPTIONS = [0, 100, 250, 500, 1000, 2000];
 
 /* ---------- the last run's choices, per project (this browser only) ---------- */
 
-/** What is remembered: the dialog's choices, never variable values. */
+/** What is remembered: the dialog's choices and test data, never variable values. */
 type SavedRun = Omit<RunRequest, 'env' | 'testIds' | 'failedFrom' | 'stopGraceSeconds'> & { envKeys?: string[] };
 
 const savedKey = (dir: string) => `pw-dashboard:last-run:${dir}`;
@@ -346,6 +352,8 @@ export function RunDialog({
   const [fileVars, setFileVars] = useState<FileVar[] | null>(null);
   const [envFile, setEnvFile] = useState('');
   const [envFileNames, setEnvFileNames] = useState<string[]>([]);
+  const [testData, setTestData] = useState<DataRow[]>([]);
+  const [dataEdit, setDataEdit] = useState<DataEdit | null>(null);
   const [restored, setRestored] = useState(false);
   // Bumped by Reset so the variable list is read again with no earlier ticks.
   const [generation, setGeneration] = useState(0);
@@ -370,6 +378,8 @@ export function RunDialog({
     setEnvRows(rows.map(([key, value], i) => ({ id: i + 1, key, value, hidden: !!value, needsValue: !env })));
     // A repeated or remembered run keeps its choice; otherwise the Environment page's picks (as before).
     setEnvFile(r?.envFile ?? (!r || r.fileEnv?.length ? PICKED : ''));
+    setTestData((r?.testData ?? []).map((x, i) => ({ ...x, id: i + 1 })));
+    setDataEdit(null);
     setBase(r);
   };
 
@@ -458,6 +468,7 @@ export function RunDialog({
     ...(Object.keys(extraEnv).length && { env: extraEnv }),
     ...(fileVars?.length && { fileEnv: fileVars }),
     ...(envFile && envFile !== PICKED && { envFile }),
+    ...(testData.length && { testData: testData.map(({ key, value, enabled }) => ({ key, value, enabled })) }),
   };
   const envOf = (file: string) => {
     const name = /^\.env\.(.+)$/.exec(file)?.[1];
@@ -485,7 +496,8 @@ export function RunDialog({
     setGeneration((g) => g + 1);
   };
 
-  const invalid = matching <= 0 || envInvalid || rowsInvalid;
+  const invalid = matching <= 0 || envInvalid || rowsInvalid || dataEdit !== null;
+  const dataOn = testData.filter((r) => r.enabled).length;
   const ticked = fileVars?.filter((v) => v.include).length ?? 0;
   const envSummary = [
     envFile === '' ? 'no .env variables' : envFile === PICKED ? (fileVars?.length ? `${ticked} picked variables` : 'project default') : `${envFile} · ${ticked} variables`,
@@ -521,6 +533,7 @@ export function RunDialog({
           <Button
             variant="default"
             disabled={busy || invalid}
+            title={dataEdit ? 'Save or cancel the test data row you are editing first' : undefined}
             onClick={async () => {
               setBusy(true);
               const ok = await c.start(request);
@@ -678,6 +691,14 @@ export function RunDialog({
           />
         </Fold>
 
+        <Fold
+          title="Test data"
+          summary={testData.length ? `${dataOn} of ${testData.length} on` : 'none'}
+          defaultOpen={testData.length > 0}
+        >
+          <TestData rows={testData} setRows={setTestData} edit={dataEdit} setEdit={setDataEdit} />
+        </Fold>
+
         <Fold title="Command" summary="the same run from a terminal">
           <RunCommand request={request} ready={fileVars !== null && !invalid} />
           {slowMo > 0 && <p className="text-xs text-ink-2">Slow motion applies to runs started here; the terminal command runs at the config's speed.</p>}
@@ -819,6 +840,203 @@ function FileVariables({
       <p className="mt-1 text-xs text-ink-2">
         Unticked variables are left empty for this run.
         {file ? '' : ' Choose which variables are listed on the Environment page.'}
+      </p>
+    </fieldset>
+  );
+}
+
+interface DataRow extends TestDataRow {
+  id: number;
+}
+
+/** The row being edited (or added: `id` not in the list yet), with its unsaved key and value. */
+interface DataEdit {
+  id: number;
+  key: string;
+  value: string;
+  isNew: boolean;
+}
+
+/** Why a test data key cannot be saved, or undefined. */
+function dataKeyError(key: string, id: number, rows: DataRow[]): string | undefined {
+  if (!key) return 'Give the row a key.';
+  if (!TEST_DATA_KEY.test(key)) return 'Keys use letters, digits, _ $ . and -, and start with a letter, _ or $ (at most 64).';
+  if (rows.some((r) => r.key === key && r.id !== id)) return `${key} is already in the list.`;
+  return undefined;
+}
+
+/** Key / value pairs the tests read as JSON from TEST_DATA: add, edit, delete, tick the ones this run gets. */
+function TestData({
+  rows,
+  setRows,
+  edit,
+  setEdit,
+}: {
+  rows: DataRow[];
+  setRows: (update: (rows: DataRow[]) => DataRow[]) => void;
+  edit: DataEdit | null;
+  setEdit: (e: DataEdit | null) => void;
+}) {
+  const iconButton =
+    'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-line px-2.5 text-xs text-ink-2 hover:text-ink disabled:opacity-50';
+  const grid = 'grid grid-cols-[1.25rem_minmax(0,12rem)_minmax(0,1fr)_5.25rem] items-center gap-2';
+  const on = rows.filter((r) => r.enabled).length;
+  const error = edit ? dataKeyError(edit.key.trim(), edit.id, rows) : undefined;
+  const valueError = edit && edit.value.length > MAX_TEST_DATA_VALUE ? `The value is longer than ${MAX_TEST_DATA_VALUE} characters.` : undefined;
+
+  const save = () => {
+    if (!edit || error || valueError) return;
+    const key = edit.key.trim();
+    setRows((all) =>
+      edit.isNew
+        ? [...all, { id: edit.id, key, value: edit.value, enabled: true }]
+        : all.map((r) => (r.id === edit.id ? { ...r, key, value: edit.value } : r)),
+    );
+    setEdit(null);
+  };
+  const keys = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      save();
+    } else if (e.key === 'Escape') {
+      // Cancels the edit, not the dialog.
+      e.preventDefault();
+      e.stopPropagation();
+      setEdit(null);
+    }
+  };
+  const setAll = (enabled: boolean) => setRows((all) => all.map((r) => ({ ...r, enabled })));
+  const add = () => setEdit({ id: Math.max(0, ...rows.map((r) => r.id)) + 1, key: '', value: '', isNew: true });
+
+  const editor = (
+    <div>
+      <div className={grid}>
+        <span />
+        <Input
+          aria-label="Test data key"
+          autoFocus
+          value={edit?.key ?? ''}
+          onChange={(e) => edit && setEdit({ ...edit, key: e.target.value })}
+          onKeyDown={keys}
+          placeholder="username"
+          maxLength={64}
+          spellCheck={false}
+          autoComplete="off"
+          aria-invalid={(!!edit?.key && !!error) || undefined}
+          className={cn('w-full font-mono', edit?.key && error && 'border-[color:var(--st-failed)]')}
+        />
+        <Input
+          aria-label={`Value of ${edit?.key || 'the new row'}`}
+          value={edit?.value ?? ''}
+          onChange={(e) => edit && setEdit({ ...edit, value: e.target.value })}
+          onKeyDown={keys}
+          placeholder="value"
+          maxLength={MAX_TEST_DATA_VALUE}
+          spellCheck={false}
+          autoComplete="off"
+          className="w-full font-mono"
+        />
+        <div className="flex gap-1.5">
+          <button type="button" className={iconButton} onClick={save} disabled={!!error || !!valueError} aria-label="Save row" title="Save (Enter)">
+            <Check size={13} />
+          </button>
+          <button type="button" className={iconButton} onClick={() => setEdit(null)} aria-label="Cancel editing" title="Cancel (Esc)">
+            <Undo2 size={13} />
+          </button>
+        </div>
+      </div>
+      {edit?.key && (error || valueError) && (
+        <p className="mt-1 pl-7 text-xs" style={{ color: 'var(--st-failed)' }} role="alert">
+          {error ?? valueError}
+        </p>
+      )}
+    </div>
+  );
+
+  return (
+    <fieldset>
+      <legend className="mb-1.5 flex w-full items-center gap-2 text-xs font-medium text-ink-2">
+        Test data for this run
+        {rows.length > 0 && (
+          <>
+            <span className="font-normal tabular">
+              ({on} of {rows.length} on)
+            </span>
+            <span className="ml-auto flex gap-2 font-normal">
+              <button type="button" className="underline-offset-2 hover:underline" onClick={() => setAll(true)}>
+                All
+              </button>
+              <button type="button" className="underline-offset-2 hover:underline" onClick={() => setAll(false)}>
+                None
+              </button>
+            </span>
+          </>
+        )}
+      </legend>
+      <div className="overflow-hidden rounded-md border border-line">
+        <div className={cn(grid, 'border-b border-line bg-surface-2 px-2.5 py-1.5 text-[11px] font-medium tracking-wide text-ink-2 uppercase')}>
+          <span>
+            <span className="sr-only">Use</span>
+          </span>
+          <span>Key</span>
+          <span>Value</span>
+          <span className="sr-only">Actions</span>
+        </div>
+        <div className="space-y-2 p-2.5">
+          {rows.length === 0 && !edit && <p className="py-1 text-xs text-ink-2">No test data yet.</p>}
+          {rows.map((row) =>
+            edit && !edit.isNew && edit.id === row.id ? (
+              <div key={row.id}>{editor}</div>
+            ) : (
+              <div key={row.id} className={grid}>
+                <input
+                  type="checkbox"
+                  checked={row.enabled}
+                  onChange={(e) => setRows((all) => all.map((r) => (r.id === row.id ? { ...r, enabled: e.target.checked } : r)))}
+                  className="size-4 accent-[var(--accent)]"
+                  aria-label={`Use ${row.key} in this run`}
+                />
+                <span className={cn('truncate font-mono text-sm', !row.enabled && 'text-ink-2 line-through')} title={row.key}>
+                  {row.key}
+                </span>
+                <span className={cn('truncate font-mono text-sm', row.enabled ? 'text-ink' : 'text-ink-2')} title={row.value}>
+                  {row.value === '' ? <span className="text-ink-2 italic">empty</span> : row.value}
+                </span>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    className={iconButton}
+                    disabled={!!edit}
+                    onClick={() => setEdit({ id: row.id, key: row.key, value: row.value, isNew: false })}
+                    aria-label={`Edit ${row.key}`}
+                    title="Edit"
+                  >
+                    <Pencil size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className={iconButton}
+                    disabled={!!edit}
+                    onClick={() => setRows((all) => all.filter((r) => r.id !== row.id))}
+                    aria-label={`Delete ${row.key}`}
+                    title="Delete"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              </div>
+            ),
+          )}
+          {edit?.isNew && editor}
+          <button type="button" className={cn(iconButton, 'border-dashed')} disabled={!!edit || rows.length >= MAX_TEST_DATA} onClick={add}>
+            <Plus size={13} /> Add test data
+          </button>
+        </div>
+      </div>
+      <p className="mt-1.5 text-xs text-ink-2">
+        Ticked rows reach the tests as one JSON object in <code className="font-mono">{TEST_DATA_ENV}</code>, e.g.{' '}
+        <code className="font-mono">JSON.parse(process.env.{TEST_DATA_ENV} ?? '{'{}'}')</code>. Test data is not treated as secret: it is
+        kept with the run and remembered for the next one.
       </p>
     </fieldset>
   );

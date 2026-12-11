@@ -41,6 +41,12 @@ export interface RunRequest {
    * only is stored; values never are.
    */
   envFile?: string;
+  /**
+   * Test data for this run: key / value pairs the tests read from the
+   * TEST_DATA environment variable as one JSON object of the enabled rows.
+   * Not secret: kept with the run and remembered for the next one, unchecked rows too.
+   */
+  testData?: TestDataRow[];
   /** Seconds between the stop signal and killing the runner (1–120). */
   stopGraceSeconds?: number;
 }
@@ -182,6 +188,20 @@ export interface EnvironmentInfo {
   unshown?: string;
 }
 
+/** One Test data row of the Run dialog. */
+export interface TestDataRow {
+  key: string;
+  value: string;
+  /** Unchecked rows are kept in the list but left out of TEST_DATA. */
+  enabled: boolean;
+}
+
+/** The variable that carries a run's test data, as JSON. */
+export const TEST_DATA_ENV = 'TEST_DATA';
+export const TEST_DATA_KEY = /^[A-Za-z_$][A-Za-z0-9_$.-]{0,63}$/;
+export const MAX_TEST_DATA = 50;
+export const MAX_TEST_DATA_VALUE = 2000;
+
 /** Names of extra environment variables a run may set, e.g. API_URL. */
 export const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 export const MAX_ENV_VARS = 20;
@@ -195,6 +215,7 @@ export const MAX_ENV_VALUE = 2000;
 export function reservedEnvKey(key: string): string | undefined {
   const k = key.toUpperCase();
   if (k === 'ENVIRONMENT' || k === 'TEST_ENV') return 'use the ENVIRONMENT row';
+  if (k === TEST_DATA_ENV) return 'use the Test data section';
   if (k.startsWith('PW_DASHBOARD_')) return 'pw-dashboard uses it';
   if (['PATH', 'HOME', 'SHELL', 'NODE_OPTIONS', 'NODE_PATH', 'NODE_EXTRA_CA_CERTS', 'FORCE_COLOR'].includes(k) || /^(LD_|DYLD_)/.test(k)) {
     return 'it changes how Node or the runner works';

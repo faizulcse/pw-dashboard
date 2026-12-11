@@ -27,6 +27,7 @@ config, and runs on your computer only (`http://127.0.0.1:4500`).
   - [Live and recorded runs](#live-and-recorded-runs)
   - [Browser sessions](#browser-sessions)
   - [Environment variables](#environment-variables)
+  - [Test data](#test-data)
   - [Go-live sign-off](#go-live-sign-off)
   - [Project setup](#project-setup)
   - [Projects from GitHub](#projects-from-github)
@@ -124,10 +125,11 @@ Every page works in light and dark.
   | **Tests**       | Projects, tags and files (searchable, with counts and **Clear**), a title filter (regular expression)                   |
   | **Options**     | Workers, retries, **slow motion** (100 ms – 2 s before each browser action), **Headless / Headed**                      |
   | **Environment** | A [`.env` file](#environment-variables) for the run, its variables, `ENVIRONMENT` and variables added for this run only |
+  | **Test data**   | [Key / value rows](#test-data) the tests read from `TEST_DATA`: add, edit, delete, tick or untick                       |
   | **Command**     | The same run as a terminal command (`npx playwright test …`) with **Copy**                                              |
 
   Empty fields use the config. The footer shows how many tests match. The
-  Environment and Command sections fold away and show a one-line summary.
+  Environment, Test data and Command sections fold away and show a one-line summary.
 
 - **The dialog remembers your last run** for each project (in this browser):
   projects, tags, files, options, the `.env` file and the names of added
@@ -199,6 +201,26 @@ left empty for that run. Variables added in the dialog win over the file. The
 server reads the values; the page and the run's record keep only the names.
 Setting `TEST_ENV` matters for configs that load `.env.${TEST_ENV}` themselves
 with `override: true`: they then read the same file.
+
+### Test data
+
+The Run tests dialog's **Test data** section holds key / value pairs for the
+tests: **Add test data**, then **Edit** (pencil), **Delete** (bin) and a
+checkbox per row, with **All** / **None**. Enter saves a row, Esc cancels the
+edit. The ticked rows reach the run as one JSON object in the `TEST_DATA`
+environment variable; unticked rows stay in the list but are left out:
+
+```ts
+const data: Record<string, string> = JSON.parse(process.env.TEST_DATA ?? '{}');
+await page.getByLabel('Username').fill(data.username ?? 'default-user');
+```
+
+Keys use letters, digits, `_ $ . -` (at most 64), values are text up to 2000
+characters, at most 50 rows. Test data is not treated as secret: the run's
+record keeps the rows, the dialog remembers them (ticked or not) for the next
+run and the **Command** section shows them. Put passwords in
+[environment variables](#environment-variables) instead. `TEST_DATA` cannot
+be set as an environment variable in the dialog.
 
 ### Go-live sign-off
 

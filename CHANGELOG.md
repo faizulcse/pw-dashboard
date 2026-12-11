@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Test data** in the Run tests dialog: key / value rows to add, edit,
+  delete and tick or untick. The ticked ones reach the tests as one JSON
+  object in `TEST_DATA`; all rows are kept with the run and remembered for
+  the next one. The terminal command includes them.
+
 ## 0.1.0 (2026-12-10)
 
 First release as an npm package, `pw-dashboard`, split from the pw-monitor
