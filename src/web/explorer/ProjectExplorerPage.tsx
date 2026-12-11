@@ -166,10 +166,15 @@ export default function ProjectExplorerPage() {
   const frame = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState<number>();
   useEffect(() => {
-    const fit = () => frame.current && setHeight(Math.max(420, window.innerHeight - frame.current.getBoundingClientRect().top - 20));
+    const fit = () => {
+      // Hidden (another tab is shown): measured again when it is shown.
+      if (!frame.current || !frame.current.offsetParent) return;
+      setHeight(Math.max(420, window.innerHeight - frame.current.getBoundingClientRect().top - 20));
+    };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(document.body);
+    if (frame.current?.parentElement) ro.observe(frame.current.parentElement);
     window.addEventListener('resize', fit);
     return () => {
       ro.disconnect();

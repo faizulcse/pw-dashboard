@@ -111,9 +111,7 @@ background. If one is already running on the port, `start` just opens it.
 | **Run settings**      | [Defaults](#run-settings) for runs from the dashboard, and which options the Run tests dialog shows                     |
 | **Phone OTP**         | Read [SMS one-time codes](#phone-otp) from an Android phone on USB in tests                                             |
 | **Import Project**    | Change the project, install dependencies and browsers, create or clone a project                                        |
-| **Explorer Project**  | The project's [files](#explorer-project) in a tree, opened and edited in the editor of VS Code                          |
-| **Terminal**          | A [sandboxed shell](#terminal) in the project, e.g. for the `claude` CLI                                                |
-| **Environment**       | The project's `.env` files                                                                                              |
+| **Explorer Project**  | Tabs: [files](#explorer-project) in VS Code's editor, [Terminal](#terminal), [Environment](#environment-variables)      |
 | **Settings**          | Theme, replay, the recorded-run banner, the stop grace period                                                           |
 | **About**             | pw-dashboard's version and links, the server (address, process, Node.js, data and install folders) and the open project |
 
@@ -349,6 +347,10 @@ OTP** on the page tries the settings without a test.
 
 ### Explorer Project
 
+Explorer Project has three tabs: **Project** (the files, below),
+**Terminal** and **Environment**. Switching tabs keeps open files and the
+shell's screen as they are.
+
 **Explorer Project** shows the project folder as a tree on the left (`.git`
 is left out) and opens files in tabs on the right, in Monaco, the editor of
 VS Code: syntax colours, find and replace, multiple cursors, the minimap and
@@ -368,7 +370,7 @@ shows its values.
 
 ### Terminal
 
-The **Terminal** page is a zsh shell in the project folder, for example to
+The **Terminal** tab of Explorer Project is a zsh shell in the project folder, for example to
 run `claude` (Claude Code) next to the dashboard. It runs in a **macOS
 sandbox** (`sandbox-exec`): files under `/Users` and `/Volumes` are refused
 except

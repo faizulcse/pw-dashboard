@@ -72,7 +72,8 @@ import { Overview } from './pages/Overview';
 import { Settings } from './pages/Settings';
 import type { PageId } from './pages/types';
 
-const NAV: { id: PageId; label: string; icon: typeof Activity }[] = [
+// `under`: a tab of that page, not listed in the sidebar of its own.
+const NAV: { id: PageId; label: string; icon: typeof Activity; under?: PageId }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'live', label: 'Live Execution', icon: Activity },
   { id: 'explorer', label: 'Test Explorer', icon: ListChecks },
@@ -84,8 +85,8 @@ const NAV: { id: PageId; label: string; icon: typeof Activity }[] = [
   { id: 'phone', label: 'Phone OTP', icon: Smartphone },
   { id: 'setup', label: 'Import Project', icon: FolderInput },
   { id: 'code', label: 'Explorer Project', icon: FolderTree },
-  { id: 'terminal', label: 'Terminal', icon: SquareTerminal },
-  { id: 'environment', label: 'Environment', icon: Variable },
+  { id: 'terminal', label: 'Terminal', icon: SquareTerminal, under: 'code' },
+  { id: 'environment', label: 'Environment', icon: Variable, under: 'code' },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
   { id: 'about', label: 'About', icon: Info },
 ];
@@ -406,9 +407,12 @@ export function App() {
     [runs],
   );
 
-  const page = NAV.find((n) => n.id === route.page)!;
+  const routed = NAV.find((n) => n.id === route.page)!;
+  // A tab (Terminal, Environment) shows as its page (Explorer Project).
+  const page = routed.under ? NAV.find((n) => n.id === routed.under)! : routed;
+  const workspace = page.id === 'code';
   // Pages about the project rather than one run: no run badge, picker or replay in the header.
-  const runHeader = route.page !== 'signoff' && route.page !== 'environment' && route.page !== 'setup' && route.page !== 'about';
+  const runHeader = route.page !== 'signoff' && !workspace && route.page !== 'setup' && route.page !== 'about';
   const props = state && selected ? { state, runId: selected, now, openTest: setTestId, go, param: route.param } : null;
   const grace = current?.request.stopGraceSeconds ?? settings.stopGraceSeconds;
 
@@ -439,14 +443,14 @@ export function App() {
             </div>
           </div>
           <nav className="flex-1 space-y-0.5 px-2" aria-label="Sections">
-            {NAV.map((n) => (
+            {NAV.filter((n) => !n.under).map((n) => (
               <a
                 key={n.id}
                 href={`#/${n.id}`}
-                aria-current={route.page === n.id ? 'page' : undefined}
+                aria-current={page.id === n.id ? 'page' : undefined}
                 className={cn(
                   'flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm',
-                  route.page === n.id ? 'bg-surface-2 font-medium text-ink' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
+                  page.id === n.id ? 'bg-surface-2 font-medium text-ink' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
                 )}
               >
                 <n.icon size={16} />
@@ -595,7 +599,7 @@ export function App() {
           {!waiting &&
             state &&
             selected &&
-            !['settings', 'environment', 'setup', 'signoff', 'history', 'about'].includes(route.page) &&
+            !['settings', 'environment', 'terminal', 'code', 'setup', 'signoff', 'history', 'about'].includes(route.page) &&
             // Closed by its × (Settings turns it back on); still shown live, or when another run is live.
             (settings.showReportBanner || (viewingLive && busy) || (busy && selected !== current?.runId)) && (
               <ModeBanner
@@ -644,14 +648,8 @@ export function App() {
               <RunSettingsPage />
             ) : route.page === 'phone' ? (
               <PhoneOtpPage />
-            ) : route.page === 'terminal' ? (
-              <TerminalPage />
-            ) : route.page === 'code' ? (
-              <Suspense fallback={<Empty>Opening the editor…</Empty>}>
-                <ProjectExplorerPage />
-              </Suspense>
-            ) : route.page === 'environment' ? (
-              <Environment projectDir={server.status?.project.dir} />
+            ) : workspace ? (
+              <Workspace tab={route.page} projectDir={server.status?.project.dir} />
             ) : route.page === 'setup' ? (
               <SetupPage />
             ) : route.page === 'signoff' ? (
@@ -989,6 +987,55 @@ function Restarting({ oldPid, startCommand }: { oldPid: number; startCommand: st
           <p className="mt-2 text-sm text-ink-2">The page reloads as soon as the new server answers.</p>
         )}
       </div>
+    </div>
+  );
+}
+
+const WORKSPACE_TABS = ['code', 'terminal', 'environment'] as const;
+
+/**
+ * Explorer Project: the project's files, its Terminal and its Environment as tabs.
+ * The editor and the terminal stay mounted once opened, so switching tabs keeps
+ * open files, the cursor and the shell's screen as they were.
+ */
+function Workspace({ tab, projectDir }: { tab: PageId; projectDir?: string }) {
+  const [opened, setOpened] = useState<Set<PageId>>(() => new Set([tab]));
+  useEffect(() => setOpened((s) => (s.has(tab) ? s : new Set([...s, tab]))), [tab]);
+  const label: Record<string, string> = { code: 'Project', terminal: 'Terminal', environment: 'Environment' };
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-1 border-b border-line" role="tablist" aria-label="Explorer Project">
+        {WORKSPACE_TABS.map((id) => {
+          const Icon = id === 'code' ? FolderTree : id === 'terminal' ? SquareTerminal : Variable;
+          return (
+            <a
+              key={id}
+              href={`#/${id}`}
+              role="tab"
+              aria-selected={tab === id}
+              className={cn(
+                '-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm',
+                tab === id ? 'border-[color:var(--accent)] font-medium text-ink' : 'border-transparent text-ink-2 hover:text-ink',
+              )}
+            >
+              <Icon size={15} /> {label[id]}
+            </a>
+          );
+        })}
+      </div>
+      {opened.has('code') && (
+        <div hidden={tab !== 'code'}>
+          <Suspense fallback={<Empty>Opening the editor…</Empty>}>
+            <ProjectExplorerPage />
+          </Suspense>
+        </div>
+      )}
+      {opened.has('terminal') && (
+        <div hidden={tab !== 'terminal'}>
+          <TerminalPage />
+        </div>
+      )}
+      {tab === 'environment' && <Environment projectDir={projectDir} />}
     </div>
   );
 }

@@ -62,6 +62,8 @@ export function TerminalPage() {
     };
     const input = term.onData((data) => send({ type: 'input', data }));
     const resized = new ResizeObserver(() => {
+      // Hidden (another tab of Explorer Project is shown): keep the shell's size.
+      if (!box.current?.offsetWidth) return;
       fit.fit();
       send({ type: 'resize', cols: term.cols, rows: term.rows });
     });

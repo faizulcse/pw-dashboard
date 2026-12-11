@@ -9,6 +9,8 @@
   (Cmd/Ctrl+S). It warns before closing unsaved files and when a file
   changed on disk since it was opened. Reads and saves stay inside the
   project folder. Monaco loads only when the page is opened.
+  Terminal and Environment are now tabs of this page instead of sidebar
+  entries (#/terminal and #/environment still open them).
 - **Live view**: with Run settings → Live view: On, a running test in
   Chrome, Edge or Chromium has a **Watch** button on Live Execution that
   shows the page it drives, live, under its row (watch-only; the browser
