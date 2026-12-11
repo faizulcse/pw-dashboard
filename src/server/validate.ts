@@ -18,12 +18,13 @@ import {
   type Discovery,
   type RunRequest,
 } from '../shared/api';
-import type { TestDescriptor } from '../shared/events';
+import { ENV, type TestDescriptor } from '../shared/events';
 
 export class RequestError extends Error {}
 
 /** The run's slow motion in ms, for the wrapper config (PW_DASHBOARD_* names cannot be set by users). */
 export const SLOW_MO_ENV = 'PW_DASHBOARD_SLOW_MO';
+export const DRY_RUN_ENV = ENV.dryRun;
 
 export interface ValidatedRun {
   /** Arguments after `test -c <wrapper>`. */
@@ -64,6 +65,7 @@ const KNOWN = new Set([
   'retries',
   'headed',
   'slowMo',
+  'dryRun',
   'environment',
   'env',
   'testData',
@@ -154,6 +156,8 @@ export function validateRunRequest(
   if (workers !== undefined) args.push(`--workers=${workers}`);
   if (retries !== undefined) args.push(`--retries=${retries}`);
   if (raw.headed === true) args.push('--headed');
+  if (raw.dryRun !== undefined && typeof raw.dryRun !== 'boolean') throw new RequestError('dryRun must be true or false');
+  if (raw.dryRun === true) args.push('--list');
 
   // Extra variables. Errors name the variable, never echo its value.
   const extra: Record<string, string> = {};
@@ -198,6 +202,8 @@ export function validateRunRequest(
   if (enabledData.length) env[TEST_DATA_ENV] = JSON.stringify(Object.fromEntries(enabledData.map((r) => [r.key, r.value])));
   // Read by the run's wrapper config (it sets launchOptions.slowMo in every project).
   if (slowMo) env[SLOW_MO_ENV] = String(slowMo);
+  // Read by the reporter, so the run is shown as a dry run.
+  if (raw.dryRun === true) env[DRY_RUN_ENV] = '1';
   if (environment) {
     env.TEST_ENV = environment;
     env.ENVIRONMENT = environment;
@@ -214,6 +220,7 @@ export function validateRunRequest(
     ...(retries !== undefined && { retries }),
     ...(raw.headed === true && { headed: true }),
     ...(slowMo && { slowMo }),
+    ...(raw.dryRun === true && { dryRun: true }),
     ...(environment && { environment }),
     ...(Object.keys(extra).length && { envKeys: Object.keys(extra) }),
     ...(testData.length && { testData }),

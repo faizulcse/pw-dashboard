@@ -3,8 +3,6 @@ import {
   ChevronRight,
   Copy,
   ExternalLink,
-  Eye,
-  EyeOff,
   Pencil,
   Play,
   Plus,
@@ -20,14 +18,10 @@ import {
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   ENVIRONMENT_NAME,
-  ENV_KEY,
-  MAX_ENV_VALUE,
-  MAX_ENV_VARS,
   MAX_TEST_DATA,
   MAX_TEST_DATA_VALUE,
   TEST_DATA_ENV,
   TEST_DATA_KEY,
-  reservedEnvKey,
   type Discovery,
   type EnvironmentInfo,
   type RunRequest,
@@ -276,7 +270,8 @@ function Fold({ title, summary, children, defaultOpen }: { title: string; summar
   );
 }
 
-const ENVIRONMENTS = ['local', 'test', 'staging', 'production'];
+/** The app platforms a run can target: ENVIRONMENT and TEST_ENV. */
+const PLATFORMS = ['dev', 'test', 'uat'];
 
 /** The .env file choice meaning "the variables picked on the Environment page" (not a file name: those start with a dot). */
 const PICKED = '@picked';
@@ -286,7 +281,7 @@ const SLOW_MO_OPTIONS = [0, 100, 250, 500, 1000, 2000];
 /* ---------- the last run's choices, per project (this browser only) ---------- */
 
 /** What is remembered: the dialog's choices and test data, never variable values. */
-type SavedRun = Omit<RunRequest, 'env' | 'testIds' | 'failedFrom' | 'stopGraceSeconds'> & { envKeys?: string[] };
+type SavedRun = Omit<RunRequest, 'env' | 'envKeys' | 'testIds' | 'failedFrom' | 'stopGraceSeconds'>;
 
 const savedKey = (dir: string) => `pw-dashboard:last-run:${dir}`;
 
@@ -308,10 +303,10 @@ function loadSaved(dir: string | undefined, d: Discovery): SavedRun | undefined 
   }
 }
 
-function saveRun(dir: string | undefined, r: RunRequest, envKeys: string[]): void {
+function saveRun(dir: string | undefined, r: RunRequest): void {
   if (!dir) return;
-  const { env: _values, testIds: _ids, failedFrom: _from, stopGraceSeconds: _grace, ...rest } = r;
-  const saved: SavedRun = { ...rest, ...(envKeys.length && { envKeys }) };
+  const { env: _values, envKeys: _keys, testIds: _ids, failedFrom: _from, stopGraceSeconds: _grace, ...rest } = r;
+  const saved: SavedRun = rest;
   try {
     localStorage.setItem(savedKey(dir), JSON.stringify(saved));
   } catch {
@@ -347,8 +342,7 @@ export function RunDialog({
   const [slowMo, setSlowMo] = useState(0);
   const [environment, setEnvironment] = useState('');
   const [current, setCurrent] = useState<EnvironmentInfo | null>(null);
-  const [revealed, setRevealed] = useState(false);
-  const [envRows, setEnvRows] = useState<EnvRow[]>([]);
+  const [dryRun, setDryRun] = useState(false);
   const [fileVars, setFileVars] = useState<FileVar[] | null>(null);
   const [envFile, setEnvFile] = useState('');
   const [envFileNames, setEnvFileNames] = useState<string[]>([]);
@@ -362,7 +356,7 @@ export function RunDialog({
   const [base, setBase] = useState<SavedRun | undefined>();
 
   /** Puts the dialog's choices to `r` (undefined: the defaults). */
-  const apply = (r: SavedRun | undefined, env?: Record<string, string>) => {
+  const apply = (r: SavedRun | undefined) => {
     setProjects(r?.projects ?? []);
     setTags(r?.tags ?? []);
     setFiles(r?.files ?? []);
@@ -371,11 +365,8 @@ export function RunDialog({
     setRetries(r?.retries !== undefined ? String(r.retries) : '');
     setHeaded(r?.headed ?? false);
     setSlowMo(r?.slowMo ?? 0);
+    setDryRun(r?.dryRun ?? false);
     setEnvironment(r?.environment ?? '');
-    setRevealed(!!r?.environment);
-    // A repeated run brings its values; a remembered one only the names (values are never saved).
-    const rows = env ? Object.entries(env) : (r?.envKeys ?? []).map((k) => [k, ''] as [string, string]);
-    setEnvRows(rows.map(([key, value], i) => ({ id: i + 1, key, value, hidden: !!value, needsValue: !env })));
     // A repeated or remembered run keeps its choice; otherwise the Environment page's picks (as before).
     setEnvFile(r?.envFile ?? (!r || r.fileEnv?.length ? PICKED : ''));
     setTestData((r?.testData ?? []).map((x, i) => ({ ...x, id: i + 1 })));
@@ -386,7 +377,7 @@ export function RunDialog({
   useEffect(() => {
     if (!open || !d) return;
     const saved = prefill ? undefined : loadSaved(dir, d);
-    apply(prefill ?? saved, prefill?.env);
+    apply(prefill ?? saved);
     setRestored(!!saved);
     setCurrent(null);
     let alive = true;
@@ -450,11 +441,6 @@ export function RunDialog({
   const envInvalid = envTrimmed !== '' && !ENVIRONMENT_NAME.test(envTrimmed);
   // Sent only when it differs from what the run would get anyway.
   const envOverride = envTrimmed && envTrimmed !== (current?.value ?? '') ? envTrimmed : '';
-  const rowsInvalid = envRows.some((r) => envRowError(r, envRows));
-  // A remembered row whose value was not typed again is left out (it would set the variable empty).
-  const extraEnv = Object.fromEntries(
-    envRows.filter((r) => r.key.trim() && !(r.needsValue && r.value === '')).map((r) => [r.key.trim(), r.value]),
-  );
   const request: RunRequest = {
     ...(projects.length && { projects }),
     ...(tags.length && { tags }),
@@ -464,8 +450,8 @@ export function RunDialog({
     ...(retries !== '' && { retries: Number(retries) }),
     ...(headed && { headed }),
     ...(slowMo > 0 && { slowMo }),
+    ...(dryRun && { dryRun }),
     ...(envOverride && { environment: envOverride }),
-    ...(Object.keys(extraEnv).length && { env: extraEnv }),
     ...(fileVars?.length && { fileEnv: fileVars }),
     ...(envFile && envFile !== PICKED && { envFile }),
     ...(testData.length && { testData: testData.map(({ key, value, enabled }) => ({ key, value, enabled })) }),
@@ -482,7 +468,6 @@ export function RunDialog({
     setEnvFile(file);
     if (name) {
       setEnvironment(name);
-      setRevealed(true);
     } else if (was && environment.trim() === was) {
       setEnvironment(current?.value ?? '');
     }
@@ -491,18 +476,16 @@ export function RunDialog({
     forgetRun(dir);
     apply(undefined);
     setEnvironment(current?.value ?? '');
-    setRevealed(false);
     setRestored(false);
     setGeneration((g) => g + 1);
   };
 
-  const invalid = matching <= 0 || envInvalid || rowsInvalid || dataEdit !== null;
+  const invalid = matching <= 0 || envInvalid || dataEdit !== null;
   const dataOn = testData.filter((r) => r.enabled).length;
   const ticked = fileVars?.filter((v) => v.include).length ?? 0;
   const envSummary = [
     envFile === '' ? 'no .env variables' : envFile === PICKED ? (fileVars?.length ? `${ticked} picked variables` : 'project default') : `${envFile} · ${ticked} variables`,
-    envTrimmed ? `ENVIRONMENT ${envTrimmed}` : undefined,
-    Object.keys(extraEnv).length ? `${Object.keys(extraEnv).length} added` : undefined,
+    envTrimmed ? `platform ${envTrimmed}` : undefined,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -539,12 +522,12 @@ export function RunDialog({
               const ok = await c.start(request);
               setBusy(false);
               if (ok) {
-                saveRun(dir, request, Object.keys(extraEnv));
+                saveRun(dir, request);
                 onClose();
               }
             }}
           >
-            <Play size={14} /> Run {matching > 0 ? matching : ''} tests
+            <Play size={14} /> {dryRun ? 'Dry run' : 'Run'} {matching > 0 ? matching : ''} tests
           </Button>
         </>
       }
@@ -640,6 +623,21 @@ export function RunDialog({
               />
             </div>
           </div>
+          <label className="flex items-start gap-2.5 text-sm">
+            <input
+              type="checkbox"
+              checked={dryRun}
+              onChange={(e) => setDryRun(e.target.checked)}
+              className="mt-0.5 size-4 accent-[var(--accent)]"
+            />
+            <span>
+              <span className="font-medium text-ink">Dry run</span>
+              <span className="block text-xs text-ink-2">
+                List the matching tests without running them (<code className="font-mono">--list</code>): no browser opens, every test
+                shows as Not run.
+              </span>
+            </span>
+          </label>
           <p className="text-xs text-ink-2">
             Empty fields use the config. Slow motion pauses this long before each browser action
             {headed ? '' : ' (most useful with Headed)'}. Stop waits {settings.stopGraceSeconds} s before killing the runner.
@@ -666,7 +664,7 @@ export function RunDialog({
                   ? 'No variables from .env files are set for this run; the project loads its own as usual.'
                   : envFile === PICKED
                     ? 'The run gets the variables ticked below, as enabled on the Environment page.'
-                    : `The run gets the variables of ${envFile} ticked below${envOf(envFile) ? `, and ENVIRONMENT / TEST_ENV ${envOf(envFile)}` : ''}. Variables added below win over it.`}
+                    : `The run gets the variables of ${envFile} ticked below${envOf(envFile) ? `, and the app platform ${envOf(envFile)}` : ''}.`}
               </span>
             </label>
           )}
@@ -674,21 +672,10 @@ export function RunDialog({
             <FileVariables
               vars={fileVars}
               setVars={setFileVars}
-              overridden={new Set(Object.keys(extraEnv))}
               file={envFile && envFile !== PICKED ? envFile : undefined}
             />
           )}
-          <EnvironmentVariables
-            value={environment}
-            onChange={setEnvironment}
-            current={current}
-            revealed={revealed}
-            onReveal={setRevealed}
-            invalid={envInvalid}
-            override={envOverride}
-            rows={envRows}
-            setRows={setEnvRows}
-          />
+          <AppPlatform value={envTrimmed} onChange={setEnvironment} current={current} override={envOverride} />
         </Fold>
 
         <Fold
@@ -784,12 +771,10 @@ interface FileVar {
 function FileVariables({
   vars,
   setVars,
-  overridden,
   file,
 }: {
   vars: FileVar[];
   setVars: (v: FileVar[]) => void;
-  overridden: Set<string>;
   file?: string;
 }) {
   const on = vars.filter((v) => v.include).length;
@@ -832,7 +817,6 @@ function FileVariables({
               aria-label={`Use ${v.key} from ${v.file} in this run`}
             />
             <span className={cn('font-mono', !v.include && 'text-ink-2 line-through')}>{v.key}</span>
-            {overridden.has(v.key) && <span className="text-[11px] text-ink-2">(set below for this run)</span>}
             <span className="ml-auto font-mono text-[11px] text-ink-2">{v.file}</span>
           </label>
         ))}
@@ -1042,203 +1026,43 @@ function TestData({
   );
 }
 
-export interface EnvRow {
-  id: number;
-  key: string;
-  value: string;
-  hidden: boolean;
-  /** Restored from the last run by name only: left out of the run until a value is typed. */
-  needsValue?: boolean;
-}
-
-/** Why a variable row cannot be used, or undefined. */
-export function envRowError(row: EnvRow, rows: EnvRow[]): string | undefined {
-  const key = row.key.trim();
-  if (!key) return row.value ? 'Give the variable a name.' : undefined;
-  if (!ENV_KEY.test(key)) return 'Names use letters, digits and underscore, and do not start with a digit.';
-  const why = reservedEnvKey(key);
-  if (why) return `${key} cannot be set here: ${why}.`;
-  if (rows.find((r) => r.key.trim() === key)!.id !== row.id) return `${key} is already in the list.`;
-  if (/[\r\n]/.test(row.value)) return 'The value must be one line.';
-  if (row.value.length > MAX_ENV_VALUE) return `The value is longer than ${MAX_ENV_VALUE} characters.`;
-  return undefined;
-}
-
-function EnvironmentVariables({
+/** The app platform the run targets: sets ENVIRONMENT and TEST_ENV. */
+function AppPlatform({
   value,
   onChange,
   current,
-  revealed,
-  onReveal,
-  invalid,
   override,
-  rows,
-  setRows,
 }: {
   value: string;
   onChange: (v: string) => void;
   current: EnvironmentInfo | null;
-  revealed: boolean;
-  onReveal: (v: boolean) => void;
-  invalid: boolean;
   override: string;
-  rows: EnvRow[];
-  setRows: (update: (rows: EnvRow[]) => EnvRow[]) => void;
 }) {
-  const has = !!current?.value;
+  const now = current?.value;
   const where = current?.source ? `${current.variable} in the ${current.source}` : undefined;
-  const iconButton =
-    'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-line px-2.5 text-xs text-ink-2 hover:text-ink disabled:opacity-50';
-  // Same columns on every row, so keys and values line up.
-  const grid = 'grid grid-cols-[minmax(0,12rem)_minmax(0,1fr)_10.5rem] items-start gap-2';
-  const update = (id: number, patch: Partial<EnvRow>) => setRows((all) => all.map((r) => (r.id === id ? { ...r, ...patch } : r)));
-  const nextId = () => Math.max(0, ...rows.map((r) => r.id)) + 1;
-  const masked = '[-webkit-text-security:disc]';
-
+  // The usual platforms, plus the current value or one set by a .env.<name> file.
+  const values = [...new Set([...PLATFORMS, ...(now ? [now] : []), ...(value ? [value] : [])])];
   return (
-    <fieldset>
-      <legend className="mb-1.5 text-xs font-medium text-ink-2">Environment variables for this run</legend>
-      <div className="overflow-hidden rounded-md border border-line">
-        <div
-          className={cn(grid, 'border-b border-line bg-surface-2 px-2.5 py-1.5 text-[11px] font-medium tracking-wide text-ink-2 uppercase')}
-        >
-          <span>Key</span>
-          <span>Value</span>
-          <span className="sr-only">Actions</span>
-        </div>
-
-        <div className="space-y-2 p-2.5">
-          {/* ENVIRONMENT: current value, hidden until revealed. */}
-          <div>
-            <div className={grid}>
-              <div className="flex h-8 items-center truncate font-mono text-sm text-ink" title="Also sets TEST_ENV">
-                ENVIRONMENT
-              </div>
-              {revealed || !has ? (
-                <>
-                  <Input
-                    aria-label="Value of ENVIRONMENT"
-                    list="pwm-envs"
-                    value={value}
-                    onChange={(e) => onChange(e.target.value)}
-                    placeholder={current === null ? 'Reading the current value…' : 'not set: the project decides'}
-                    maxLength={40}
-                    spellCheck={false}
-                    autoComplete="off"
-                    aria-invalid={invalid || undefined}
-                    className={cn('w-full font-mono', invalid && 'border-[color:var(--st-failed)]')}
-                  />
-                  <datalist id="pwm-envs">
-                    {ENVIRONMENTS.map((e) => (
-                      <option key={e} value={e} />
-                    ))}
-                  </datalist>
-                </>
-              ) : (
-                <div
-                  aria-label="Value of ENVIRONMENT, hidden"
-                  className="flex h-8 w-full items-center rounded-md border border-line bg-surface-2 px-2.5 font-mono text-sm tracking-widest text-ink-2 select-none"
-                >
-                  ••••••••
-                </div>
-              )}
-              <div className="flex gap-2">
-                {has && (
-                  <button type="button" className={iconButton} onClick={() => onReveal(!revealed)} aria-pressed={revealed}>
-                    {revealed ? <EyeOff size={13} /> : <Eye size={13} />}
-                    {revealed ? 'Hide' : 'Reveal'}
-                  </button>
-                )}
-                {override && has && (
-                  <button type="button" className={iconButton} onClick={() => onChange(current!.value!)} title={`Back to ${where}`}>
-                    <Undo2 size={13} /> Reset
-                  </button>
-                )}
-              </div>
-            </div>
-            <p className="mt-1 text-xs text-ink-2" aria-live="polite">
-              {invalid
-                ? 'Use letters, digits, dot, dash and underscore only (at most 40).'
-                : override
-                  ? `This run uses ${override} instead of ${has ? `the current value (${where})` : "the project's default"}. Also sets TEST_ENV.`
-                  : has
-                    ? `Current value from ${where}. ${revealed ? 'Edit it to use another one for this run.' : 'Reveal it to see or change it.'}`
-                    : (current?.unshown ?? (current ? 'Not set anywhere the dashboard can see; your project uses its own default.' : ''))}
-            </p>
-          </div>
-
-          {/* Variables added for this run. */}
-          {rows.map((row) => {
-            const error = envRowError(row, rows);
-            return (
-              <div key={row.id}>
-                <div className={grid}>
-                  <Input
-                    aria-label="Variable name"
-                    value={row.key}
-                    onChange={(e) => update(row.id, { key: e.target.value })}
-                    placeholder="API_URL"
-                    maxLength={64}
-                    spellCheck={false}
-                    autoComplete="off"
-                    aria-invalid={!!error || undefined}
-                    className={cn('w-full font-mono', error && 'border-[color:var(--st-failed)]')}
-                  />
-                  <Input
-                    aria-label={`Value of ${row.key || 'the new variable'}`}
-                    value={row.value}
-                    onChange={(e) => update(row.id, { value: e.target.value })}
-                    placeholder={row.needsValue ? 'not saved: type it again (left out until then)' : 'value'}
-                    maxLength={MAX_ENV_VALUE}
-                    spellCheck={false}
-                    autoComplete="off"
-                    className={cn('w-full font-mono', row.hidden && masked)}
-                  />
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      className={iconButton}
-                      onClick={() => update(row.id, { hidden: !row.hidden })}
-                      aria-pressed={!row.hidden}
-                      aria-label={row.hidden ? `Reveal ${row.key || 'value'}` : `Hide ${row.key || 'value'}`}
-                      title={row.hidden ? 'Reveal' : 'Hide'}
-                    >
-                      {row.hidden ? <Eye size={13} /> : <EyeOff size={13} />}
-                    </button>
-                    <button
-                      type="button"
-                      className={iconButton}
-                      onClick={() => setRows((all) => all.filter((r) => r.id !== row.id))}
-                      aria-label={`Remove ${row.key || 'this variable'}`}
-                      title="Remove"
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                </div>
-                {error && (
-                  <p className="mt-1 text-xs" style={{ color: 'var(--st-failed)' }} role="alert">
-                    {error}
-                  </p>
-                )}
-              </div>
-            );
-          })}
-
-          <button
-            type="button"
-            className={cn(iconButton, 'border-dashed')}
-            disabled={rows.length >= MAX_ENV_VARS}
-            onClick={() => setRows((all) => [...all, { id: nextId(), key: '', value: '', hidden: false }])}
-          >
-            <Plus size={13} /> Add variable
-          </button>
-        </div>
-      </div>
-      <p className="mt-1.5 text-xs text-ink-2">
-        Added variables apply to this run only. Values are not saved: the run's record keeps the names.
-      </p>
-    </fieldset>
+    <label className="block">
+      <span className="mb-1.5 block text-xs font-medium text-ink-2">Run app platform</span>
+      <Select
+        label="Run app platform"
+        value={value}
+        onChange={onChange}
+        options={[
+          ...(now ? [] : [{ value: '', label: current === null ? 'Reading the current value…' : 'Not set: the project decides' }]),
+          ...values.map((v) => ({ value: v, label: v === now ? `${v} (current)` : v })),
+        ]}
+        className="w-full font-mono"
+      />
+      <span className="mt-1 block text-xs text-ink-2" aria-live="polite">
+        {override
+          ? `This run targets ${override} instead of ${now ? `${now} (${where})` : "the project's default"}. Sets ENVIRONMENT and TEST_ENV.`
+          : now
+            ? `Current platform from ${where}. Sets ENVIRONMENT and TEST_ENV.`
+            : (current?.unshown ?? 'Sets ENVIRONMENT and TEST_ENV for this run.')}
+      </span>
+    </label>
   );
 }
 

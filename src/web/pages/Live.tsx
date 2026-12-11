@@ -1,5 +1,6 @@
 import { Download, Play, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import type { SafeProject } from '../../shared/events';
 import type { LiveStatus, TestState } from '../../shared/run-state';
 import { STATUS_ORDER } from '../../shared/run-state';
 import { Button, Card, Empty, Input, Select, StatusBadge, Th } from '../components/ui';
@@ -13,6 +14,23 @@ import type { PageProps } from './types';
 type SortKey = 'order' | 'title' | 'duration' | 'status' | 'start';
 
 const STATUS_RANK = Object.fromEntries(STATUS_ORDER.map((s, i) => [s, i])) as Record<LiveStatus, number>;
+
+/** The browser and the device (preset name, or desktop / mobile with the viewport) a project runs its tests in. */
+export function browserDevice(project?: SafeProject): { browser: string; device: string } {
+  const use = project?.use;
+  if (!use) return { browser: '–', device: '' };
+  const channel = use.channel ?? '';
+  const browser = channel.startsWith('chrome')
+    ? `Chrome${channel === 'chrome' ? '' : ` ${channel.slice(7)}`}`
+    : channel.startsWith('msedge')
+      ? `Edge${channel === 'msedge' ? '' : ` ${channel.slice(7)}`}`
+      : ({ chromium: 'Chromium', firefox: 'Firefox', webkit: 'WebKit' } as Record<string, string>)[use.browserName ?? 'chromium'] ??
+        use.browserName ??
+        'Chromium';
+  const size = use.viewport ? `${use.viewport.width}×${use.viewport.height}` : '';
+  const device = use.deviceName ?? [use.isMobile ? 'Mobile' : 'Desktop', size].filter(Boolean).join(' ');
+  return { browser, device };
+}
 
 function startOf(t: TestState): number {
   return t.attempts[0]?.startTime ?? Number.MAX_SAFE_INTEGER;
@@ -38,6 +56,10 @@ export function Live({ state, now, openTest, param }: PageProps) {
   const tests = useMemo(() => state.order.map((id) => state.tests[id]), [state.order, state.tests]);
   const files = useMemo(() => [...new Set(tests.map((t) => t.file))].sort(), [tests]);
   const projects = state.config.projects.map((p) => p.name);
+  const devices = useMemo(
+    () => new Map(state.config.projects.map((p) => [p.name, browserDevice(p)])),
+    [state.config.projects],
+  );
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -73,6 +95,12 @@ export function Live({ state, now, openTest, param }: PageProps) {
 
   return (
     <div className="space-y-4">
+      {state.dryRun && (
+        <div className="rounded-md border border-line bg-surface-2 px-3 py-2 text-xs text-ink-2">
+          <span className="font-semibold text-ink">Dry run.</span> The tests below were listed (<code className="font-mono">--list</code>), not
+          run: no browser opened and every test shows as Not run.
+        </div>
+      )}
       {current.length > 0 && (
         <Card className="border-[color:var(--st-running)]/40">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 text-sm">
@@ -151,7 +179,7 @@ export function Live({ state, now, openTest, param }: PageProps) {
 
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[960px] text-sm">
+          <table className="w-full min-w-[1080px] text-sm">
             <thead className="border-b border-line bg-surface-2/60">
               <tr>
                 <Th className="w-8">
@@ -169,6 +197,7 @@ export function Live({ state, now, openTest, param }: PageProps) {
                   Test
                 </Th>
                 <Th>Project</Th>
+                <Th>Browser / device</Th>
                 <Th onClick={() => toggle('status')} sorted={sorted('status')}>
                   Status
                 </Th>
@@ -222,6 +251,10 @@ export function Live({ state, now, openTest, param }: PageProps) {
                       </div>
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap text-ink-2">{t.project}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">
+                      <div className="text-ink">{devices.get(t.project)?.browser ?? '–'}</div>
+                      <div className="text-xs text-ink-2">{devices.get(t.project)?.device}</div>
+                    </td>
                     <td className="px-3 py-2">
                       <StatusBadge status={t.status} />
                     </td>

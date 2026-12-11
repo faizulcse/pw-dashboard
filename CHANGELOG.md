@@ -4,10 +4,22 @@
 
 ### Added
 
+- **Browser / device** column in Live Execution: the browser and the
+  Playwright device preset (e.g. Pixel 7) of each test's project.
+- **Dry run** option in the Run dialog: lists the matching tests with
+  `--list`, records them as Not run and marks the run as a dry run.
+- **Run app platform** (dev, test, uat) in the Run dialog's Environment
+  section, setting `ENVIRONMENT` and `TEST_ENV`.
 - **Test data** in the Run tests dialog: key / value rows to add, edit,
   delete and tick or untick. The ticked ones reach the tests as one JSON
   object in `TEST_DATA`; all rows are kept with the run and remembered for
   the next one. The terminal command includes them.
+
+### Removed
+
+- The Run dialog's **Environment variables for this run** rows (the
+  `ENVIRONMENT` row and variables added for one run); the platform picker
+  replaces the `ENVIRONMENT` row.
 
 ## 0.1.0 (2026-12-10)
 

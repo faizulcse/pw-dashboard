@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { ENV } from '../shared/events';
 import type { FullConfig, FullProject, TestError } from '@playwright/test/reporter';
@@ -59,11 +60,56 @@ function regexList(value: RegExp | RegExp[] | null | undefined): string[] {
   return (Array.isArray(value) ? value : [value]).map(String).filter((r) => r !== '/.*/');
 }
 
-function safeUse(use: Record<string, unknown>): SafeUse {
+interface DevicePreset {
+  userAgent?: string;
+  viewport?: { width: number; height: number };
+  deviceScaleFactor?: number;
+  isMobile?: boolean;
+  defaultBrowserType?: string;
+}
+
+/** Playwright's device presets, from the project's own @playwright/test (the one running this reporter). */
+function devicePresets(config: FullConfig): Record<string, DevicePreset> {
+  const from = config.configFile ?? path.join(config.rootDir, 'package.json');
+  for (const pkg of ['@playwright/test', 'playwright-core', 'playwright']) {
+    try {
+      const devices = (createRequire(from)(pkg) as { devices?: Record<string, DevicePreset> }).devices;
+      if (devices && typeof devices === 'object') return devices;
+    } catch {
+      // not installed under that name: try the next
+    }
+  }
+  return {};
+}
+
+/**
+ * The device preset a project's `use` came from: same user agent and browser, then the closest
+ * (viewport, scale factor, mobile), so "Desktop Chrome" is not taken for "Desktop Chrome HiDPI".
+ */
+function deviceNameOf(use: Record<string, unknown>, devices: Record<string, DevicePreset>): string | undefined {
+  const ua = str(use.userAgent);
+  if (!ua) return undefined;
+  const browser = str(use.browserName) ?? str(use.defaultBrowserType);
+  const viewport = use.viewport as { width?: number; height?: number } | null | undefined;
+  const score = (d: DevicePreset) =>
+    (d.viewport && viewport && d.viewport.width === viewport.width && d.viewport.height === viewport.height ? 4 : 0) +
+    (d.deviceScaleFactor === num(use.deviceScaleFactor) ? 2 : 0) +
+    (!!d.isMobile === !!use.isMobile ? 1 : 0);
+  let best: [string, number] | undefined;
+  for (const [name, d] of Object.entries(devices)) {
+    if (d.userAgent !== ua || (browser && d.defaultBrowserType && d.defaultBrowserType !== browser)) continue;
+    const s = score(d);
+    if (!best || s > best[1]) best = [name, s];
+  }
+  return best?.[0];
+}
+
+function safeUse(use: Record<string, unknown>, devices: Record<string, DevicePreset> = {}): SafeUse {
   const viewport = use.viewport as { width?: unknown; height?: unknown } | null | undefined;
   return {
     browserName: str(use.browserName) ?? str(use.defaultBrowserType),
     channel: str(use.channel),
+    deviceName: deviceNameOf(use, devices),
     headless: bool(use.headless),
     viewport:
       viewport === null
@@ -89,7 +135,7 @@ function safeUse(use: Record<string, unknown>): SafeUse {
   };
 }
 
-function safeProject(rootDir: string, project: FullProject): SafeProject {
+function safeProject(rootDir: string, project: FullProject, devices: Record<string, DevicePreset>): SafeProject {
   return {
     name: project.name,
     testDir: toPosixRelative(rootDir, project.testDir),
@@ -101,7 +147,7 @@ function safeProject(rootDir: string, project: FullProject): SafeProject {
     teardown: project.teardown,
     grep: regexList(project.grep),
     grepInvert: regexList(project.grepInvert),
-    use: safeUse(project.use as Record<string, unknown>),
+    use: safeUse(project.use as Record<string, unknown>, devices),
   };
 }
 
@@ -140,6 +186,7 @@ function ownConfigFile(config: FullConfig): string | undefined {
 
 export function safeConfig(config: FullConfig): SafeConfig {
   const rootDir = projectDirOf(config);
+  const devices = devicePresets(config);
   return {
     configFile: ownConfigFile(config),
     projectDir: rootDir,
@@ -156,7 +203,7 @@ export function safeConfig(config: FullConfig): SafeConfig {
     hasWebServer: config.webServer !== null && config.webServer !== undefined,
     globalSetup: fileList(rootDir, config.globalSetup),
     globalTeardown: fileList(rootDir, config.globalTeardown),
-    projects: config.projects.map((p) => safeProject(rootDir, p)),
+    projects: config.projects.map((p) => safeProject(rootDir, p, devices)),
   };
 }
 

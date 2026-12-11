@@ -99,7 +99,7 @@ background. If one is already running on the port, `start` just opens it.
 | Sidebar page          | What it shows                                                                                                           |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | **Overview**          | KPIs, progress, timeline, status distribution, top failure reasons, workers, results by project, slowest tests          |
-| **Live Execution**    | Tests as they run (tick tests for **Run selected**), and [browser sessions](#browser-sessions)                          |
+| **Live Execution**    | Tests as they run, with the browser and device each one uses (tick tests for **Run selected**), and [browser sessions](#browser-sessions) |
 | **Test Explorer**     | Every test with its status; click one for attempts, error, source, screenshot, video, trace, steps and output           |
 | **Failure Analysis**  | Top failure reasons, and the tests that were flaky (failed first, passed on retry)                                      |
 | **Execution History** | Every run, filtered by environment, project, tag, status and date; trends; compare two runs                             |
@@ -123,8 +123,8 @@ Every page works in light and dark.
   | Section         | Choices                                                                                                                 |
   | --------------- | ----------------------------------------------------------------------------------------------------------------------- |
   | **Tests**       | Projects, tags and files (searchable, with counts and **Clear**), a title filter (regular expression)                   |
-  | **Options**     | Workers, retries, **slow motion** (100 ms – 2 s before each browser action), **Headless / Headed**                      |
-  | **Environment** | A [`.env` file](#environment-variables) for the run, its variables, `ENVIRONMENT` and variables added for this run only |
+  | **Options**     | Workers, retries, **slow motion** (100 ms – 2 s before each browser action), **Headless / Headed**, **Dry run**         |
+  | **Environment** | A [`.env` file](#environment-variables) for the run, its variables, and the **Run app platform** (dev, test, uat)       |
   | **Test data**   | [Key / value rows](#test-data) the tests read from `TEST_DATA`: add, edit, delete, tick or untick                       |
   | **Command**     | The same run as a terminal command (`npx playwright test …`) with **Copy**                                              |
 
@@ -132,10 +132,14 @@ Every page works in light and dark.
   Environment, Test data and Command sections fold away and show a one-line summary.
 
 - **The dialog remembers your last run** for each project (in this browser):
-  projects, tags, files, options, the `.env` file and the names of added
-  variables. Their values are never saved: a remembered variable is left out
-  of the run until you type its value again. **Reset** clears every choice
-  and forgets the remembered run.
+  projects, tags, files, options, the `.env` file, the platform and the test
+  data. **Reset** clears every choice and forgets the remembered run.
+- **Dry run** lists the matching tests without running them (`--list`): no
+  browser opens, the run is recorded with every test as Not run, and Live
+  Execution says it was a dry run.
+- **Run app platform** sets `ENVIRONMENT` and `TEST_ENV` for the run: dev,
+  test or uat, or the project's current value (marked current). Choosing a
+  `.env.<name>` file selects `<name>`.
 - **Slow motion** applies to runs started from the dashboard; it is set on every
   project's `launchOptions.slowMo`, over what the config sets.
 - One run at a time. Only runs started from the dashboard are seen live:
@@ -157,6 +161,11 @@ run as a **Report**. A run in progress is shown under **Live monitoring**.
   Settings → Recorded-run banner shows it again. It is always shown while
   another run is in progress, with a link to watch that one live.
 - Stored runs can be replayed with their real timing (play, restart, 1× – 20×).
+
+The Live Execution table's **Browser / device** column shows each test's
+browser (Chromium, Chrome, Edge, Firefox, WebKit) and the Playwright device
+preset its project uses (e.g. Desktop Chrome, Pixel 7), found by its user
+agent; without a preset it shows Desktop or Mobile and the viewport.
 
 ### Browser sessions
 
@@ -197,7 +206,7 @@ In the Run tests dialog, **.env file** chooses which variables a run gets:
 | **`.env.<name>`**                            | That file's variables, and `ENVIRONMENT` / `TEST_ENV` set to `<name>`                                    |
 
 Each listed variable has a checkbox: ticked gets the file's value, unticked is
-left empty for that run. Variables added in the dialog win over the file. The
+left empty for that run. The
 server reads the values; the page and the run's record keep only the names.
 Setting `TEST_ENV` matters for configs that load `.env.${TEST_ENV}` themselves
 with `override: true`: they then read the same file.
