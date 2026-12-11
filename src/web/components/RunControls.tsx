@@ -743,7 +743,7 @@ export function RunDialog({
                 onChange={chooseEnvFile}
                 options={[
                   { value: '', label: 'None: the project loads its own' },
-                  { value: PICKED, label: 'Variables picked on the Environment page' },
+                  { value: PICKED, label: 'Variables picked on the Environment tab' },
                   ...[...new Set([...envFileNames, ...(envFile && envFile !== PICKED ? [envFile] : [])])].map((f) => ({ value: f, label: f })),
                 ]}
                 className="w-full font-mono"
@@ -752,7 +752,7 @@ export function RunDialog({
                 {envFile === ''
                   ? 'No variables from .env files are set for this run; the project loads its own as usual.'
                   : envFile === PICKED
-                    ? 'The run gets the variables ticked below, as enabled on the Environment page.'
+                    ? 'The run gets the variables ticked below, as enabled on the Environment tab.'
                     : `The run gets the variables of ${envFile} ticked below${envOf(envFile) ? `, and the app platform ${envOf(envFile)}` : ''}.`}
               </span>
             </label>
@@ -921,7 +921,7 @@ function FileVariables({
       </div>
       <p className="mt-1 text-xs text-ink-2">
         Unticked variables are left empty for this run.
-        {file ? '' : ' Choose which variables are listed on the Environment page.'}
+        {file ? '' : ' Choose which variables are listed on the Environment tab.'}
       </p>
     </fieldset>
   );

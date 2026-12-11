@@ -106,15 +106,17 @@ background. If one is already running on the port, `start` just opens it.
 | **Test Explorer**     | Every test with its status; click one for attempts, error, source, screenshot, video, trace, steps and output           |
 | **Failure Analysis**  | Top failure reasons, and the tests that were flaky (failed first, passed on retry)                                      |
 | **Execution History** | Every run, filtered by environment, project, tag, status and date; trends; compare two runs                             |
-| **Sign-off report**   | Every run with its sign-off, and the project's sign-off defaults                                                        |
+| **Sign-off report**   | Tabs: **Sign off a run** (every run with its sign-off) and **Sign-off settings** (details and criteria)                 |
 | **Import Project**    | Change the project, create or clone a project                                                                           |
 | **Explorer Project**  | Tabs: [files](#explorer-project), Setup, Environment, Run configs, Playwright config, Run details, Terminal             |
-| **Phone OTP**         | Under Explorer Project: read [SMS one-time codes](#phone-otp) from an Android phone on USB in tests                     |
+| **Phone OTP**         | Read [SMS one-time codes](#phone-otp) from an Android phone on USB in tests                                             |
 | **Settings**          | Theme, replay, the recorded-run banner, the stop grace period                                                           |
 | **About**             | pw-dashboard's version and links, the server (address, process, Node.js, data and install folders) and the open project |
 
-The bottom of the sidebar shows the connection, the Playwright version and
-pw-dashboard's version (a link to About), with **Restart** and **Stop server**.
+Overview to Sign-off report, the pages about a run, are grouped at the top.
+The bottom of the sidebar shows the connection (with a spinner while a run is
+in progress), the Playwright version and pw-dashboard's version (a link to
+About), with **Restart** and **Stop server**.
 Every page works in light and dark.
 
 ### Running tests
@@ -241,7 +243,7 @@ In the Run tests dialog, **.env file** chooses which variables a run gets:
 | Choice                                       | The run gets                                                                                             |
 | -------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | **None**                                     | No variables from `.env` files; the project loads its own as usual                                       |
-| **Variables picked on the Environment page** | The variables whose **Run dialog** column is Enabled (`.env` ones start enabled, `.env.*` ones disabled) |
+| **Variables picked on the Environment tab** | The variables whose **Run dialog** column is Enabled (`.env` ones start enabled, `.env.*` ones disabled) |
 | **`.env.<name>`**                            | That file's variables, and `ENVIRONMENT` / `TEST_ENV` set to `<name>`                                    |
 
 Each listed variable has a checkbox: ticked gets the file's value, unticked is
@@ -336,7 +338,8 @@ const otp = await receiveOtp(() => page.getByRole('button', { name: 'Send code' 
 await page.getByLabel('OTP').fill(otp);
 ```
 
-The **Phone OTP** page (in the sidebar, under Explorer Project) shows whether adb and the phone are ready and lets
+The **Phone OTP** page (in the sidebar, after Explorer Project) shows whether
+adb and the phone are ready and lets
 adb read the SMS inbox, and keeps the settings every dashboard run gets
 (as JSON in `PW_DASHBOARD_OTP`; the Command section includes it):
 
