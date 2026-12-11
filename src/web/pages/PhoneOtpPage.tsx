@@ -151,7 +151,7 @@ export function PhoneOtpPage() {
   );
 
   return (
-    <div className="space-y-4">
+    <div className="max-w-4xl space-y-4">
       <Card className="overflow-hidden">
         <CardHeader
           title="Phone"

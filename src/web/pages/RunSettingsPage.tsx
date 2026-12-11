@@ -288,39 +288,40 @@ export function RunSettingsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="sticky -top-5 z-10 -mx-5 -mt-5 flex flex-wrap items-center gap-2 border-b border-line bg-page/95 px-5 py-3 backdrop-blur">
-        <div className="mr-auto flex min-w-0 flex-wrap items-center gap-1.5" role="tablist" aria-label="Run configs">
-          {list.configs.map((c) => (
-            <button
-              type="button"
-              key={c.name}
-              role="tab"
-              aria-selected={c.name === selected}
-              disabled={busy || (dirty && c.name !== selected)}
-              title={dirty && c.name !== selected ? busyWhy : c.settings.description}
-              onClick={() => load(list, c.name)}
-              className={cn(
-                'inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 font-mono text-xs disabled:opacity-50',
-                c.name === selected ? 'border-accent bg-accent/10 font-semibold text-ink' : 'border-line text-ink-2 hover:text-ink',
-              )}
+      <div className="sticky -top-5 z-10 -mx-5 -mt-5 border-b border-line bg-page/95 px-5 py-3 backdrop-blur">
+        <div className="flex max-w-5xl flex-wrap items-center gap-2">
+          <div className="mr-auto flex min-w-0 flex-wrap items-center gap-1.5" role="tablist" aria-label="Run configs">
+            {list.configs.map((c) => (
+              <button
+                type="button"
+                key={c.name}
+                role="tab"
+                aria-selected={c.name === selected}
+                disabled={busy || (dirty && c.name !== selected)}
+                title={dirty && c.name !== selected ? busyWhy : c.settings.description}
+                onClick={() => load(list, c.name)}
+                className={cn(
+                  'inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 font-mono text-xs disabled:opacity-50',
+                  c.name === selected ? 'border-accent bg-accent/10 font-semibold text-ink' : 'border-line text-ink-2 hover:text-ink',
+                )}
+              >
+                {c.name === list.active && <CirclePlay size={12} className="text-accent-ink" aria-label="active" />}
+                {c.name}
+                {c.name === selected && dirty && <span aria-label="unsaved changes">•</span>}
+              </button>
+            ))}
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy || dirty}
+              title={busyWhy ?? 'A new run config with no defaults'}
+              onClick={() => {
+                setDeleting(false);
+                setNaming({ kind: 'new', name: '' });
+              }}
             >
-              {c.name === list.active && <CirclePlay size={12} className="text-accent-ink" aria-label="active" />}
-              {c.name}
-              {c.name === selected && dirty && <span aria-label="unsaved changes">•</span>}
-            </button>
-          ))}
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busy || dirty}
-            title={busyWhy ?? 'A new run config with no defaults'}
-            onClick={() => {
-              setDeleting(false);
-              setNaming({ kind: 'new', name: '' });
-            }}
-          >
-            <Plus size={14} /> New config
-          </Button>
+              <Plus size={14} /> New config
+            </Button>
         </div>
         {error && (
           <span className="text-xs" style={{ color: 'var(--st-failed)' }} role="alert">
@@ -338,216 +339,220 @@ export function RunSettingsPage() {
         >
           <Save size={14} /> {done ? 'Saved' : 'Save'}
         </Button>
+        </div>
       </div>
 
-      <Card className="space-y-3 p-4">
-        {naming ? (
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-medium text-ink">
-                {naming.kind === 'new' ? 'New config' : naming.kind === 'copy' ? `Copy ${selected} as` : `Rename ${selected} to`}
+      <div className="max-w-5xl space-y-4">
+
+        <Card className="space-y-3 p-4">
+          {naming ? (
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-medium text-ink">
+                  {naming.kind === 'new' ? 'New config' : naming.kind === 'copy' ? `Copy ${selected} as` : `Rename ${selected} to`}
+                </span>
+                <Input
+                  aria-label="Config name"
+                  autoFocus
+                  value={naming.name}
+                  onChange={(e) => setNaming({ ...naming, name: e.target.value.toLowerCase() })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') finishNaming();
+                    if (e.key === 'Escape') setNaming(null);
+                  }}
+                  placeholder="e.g. smoke"
+                  maxLength={40}
+                  spellCheck={false}
+                  autoComplete="off"
+                  aria-invalid={(!!naming.name && !!nameError) || undefined}
+                  className={cn('w-56 font-mono', naming.name && nameError && 'border-[color:var(--st-failed)]')}
+                />
+                <Button variant="default" size="sm" disabled={!!nameError || busy} onClick={finishNaming}>
+                  <Check size={14} /> {naming.kind === 'rename' ? 'Rename' : 'Create'}
+                </Button>
+                <Button size="sm" onClick={() => setNaming(null)}>
+                  <X size={14} /> Cancel
+                </Button>
+              </div>
+              {naming.name && nameError && (
+                <p className="mt-1 text-xs" style={{ color: 'var(--st-failed)' }} role="alert">
+                  {nameError}
+                </p>
+              )}
+              <p className="mt-1 text-xs text-ink-2">
+                {naming.kind === 'new'
+                  ? 'Starts with no defaults: every option uses the Playwright config.'
+                  : naming.kind === 'copy'
+                    ? `Starts with this page as it is, unsaved changes included; ${selected} keeps what was saved.`
+                    : `Renames its file (${selected}.json in the dashboard's data folder).`}
+              </p>
+            </div>
+          ) : deleting ? (
+            <div className="flex flex-wrap items-center gap-2" role="alert">
+              <span className="text-sm text-ink">
+                Delete the run config <b className="font-mono">{selected}</b> and its file?
+                {isActive && ' Runs then use default (or the first config).'}
               </span>
-              <Input
-                aria-label="Config name"
-                autoFocus
-                value={naming.name}
-                onChange={(e) => setNaming({ ...naming, name: e.target.value.toLowerCase() })}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') finishNaming();
-                  if (e.key === 'Escape') setNaming(null);
-                }}
-                placeholder="e.g. smoke"
-                maxLength={40}
-                spellCheck={false}
-                autoComplete="off"
-                aria-invalid={(!!naming.name && !!nameError) || undefined}
-                className={cn('w-56 font-mono', naming.name && nameError && 'border-[color:var(--st-failed)]')}
-              />
-              <Button variant="default" size="sm" disabled={!!nameError || busy} onClick={finishNaming}>
-                <Check size={14} /> {naming.kind === 'rename' ? 'Rename' : 'Create'}
+              <Button variant="danger" size="sm" disabled={busy} onClick={() => void act(() => deleteRunConfig(selected), (l) => l.active)}>
+                <Trash2 size={14} /> Delete
               </Button>
-              <Button size="sm" onClick={() => setNaming(null)}>
-                <X size={14} /> Cancel
+              <Button size="sm" onClick={() => setDeleting(false)}>
+                Cancel
               </Button>
             </div>
-            {naming.name && nameError && (
-              <p className="mt-1 text-xs" style={{ color: 'var(--st-failed)' }} role="alert">
-                {nameError}
-              </p>
-            )}
-            <p className="mt-1 text-xs text-ink-2">
-              {naming.kind === 'new'
-                ? 'Starts with no defaults: every option uses the Playwright config.'
-                : naming.kind === 'copy'
-                  ? `Starts with this page as it is, unsaved changes included; ${selected} keeps what was saved.`
-                  : `Renames its file (${selected}.json in the dashboard's data folder).`}
-            </p>
-          </div>
-        ) : deleting ? (
-          <div className="flex flex-wrap items-center gap-2" role="alert">
-            <span className="text-sm text-ink">
-              Delete the run config <b className="font-mono">{selected}</b> and its file?
-              {isActive && ' Runs then use default (or the first config).'}
-            </span>
-            <Button variant="danger" size="sm" disabled={busy} onClick={() => void act(() => deleteRunConfig(selected), (l) => l.active)}>
-              <Trash2 size={14} /> Delete
-            </Button>
-            <Button size="sm" onClick={() => setDeleting(false)}>
-              Cancel
-            </Button>
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-mono text-base font-semibold text-ink">{selected}</h2>
-            {isActive ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-xs font-medium text-accent-ink">
-                <CirclePlay size={12} /> Active
-              </span>
-            ) : (
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-mono text-base font-semibold text-ink">{selected}</h2>
+              {isActive ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-xs font-medium text-accent-ink">
+                  <CirclePlay size={12} /> Active
+                </span>
+              ) : (
+                <Button
+                  size="sm"
+                  disabled={busy}
+                  title="Start all, Run failed and Run selected use this config, and the Run dialog opens with it"
+                  onClick={() => void act(() => activateRunConfig(selected), () => selected)}
+                >
+                  <CirclePlay size={14} /> Use for runs
+                </Button>
+              )}
+              <span className="mr-auto" />
+              <Button size="sm" variant="ghost" disabled={busy || dirty} title={busyWhy} onClick={() => setNaming({ kind: 'rename', name: selected })}>
+                <Pencil size={14} /> Rename
+              </Button>
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => setNaming({ kind: 'copy', name: `${selected}-copy`.slice(0, 40) })}>
+                <Copy size={14} /> Save as copy
+              </Button>
               <Button
                 size="sm"
-                disabled={busy}
-                title="Start all, Run failed and Run selected use this config, and the Run dialog opens with it"
-                onClick={() => void act(() => activateRunConfig(selected), () => selected)}
+                variant="ghost"
+                onClick={() => {
+                  setTexts(textsOf({}));
+                  setVisible(new Set(DEFAULT_VISIBLE));
+                  setForm(formOf());
+                  setDataEdit(null);
+                }}
+                disabled={!overridden && dataEdit === null && [...visible].sort().join() === [...DEFAULT_RUN_SETTINGS.visible].sort().join()}
+                title="Clear every default of this config (use the Playwright config) and show the usual dialog options"
               >
-                <CirclePlay size={14} /> Use for runs
+                <RotateCcw size={14} /> Reset to config
               </Button>
-            )}
-            <span className="mr-auto" />
-            <Button size="sm" variant="ghost" disabled={busy || dirty} title={busyWhy} onClick={() => setNaming({ kind: 'rename', name: selected })}>
-              <Pencil size={14} /> Rename
-            </Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setNaming({ kind: 'copy', name: `${selected}-copy`.slice(0, 40) })}>
-              <Copy size={14} /> Save as copy
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setTexts(textsOf({}));
-                setVisible(new Set(DEFAULT_VISIBLE));
-                setForm(formOf());
-                setDataEdit(null);
-              }}
-              disabled={!overridden && dataEdit === null && [...visible].sort().join() === [...DEFAULT_RUN_SETTINGS.visible].sort().join()}
-              title="Clear every default of this config (use the Playwright config) and show the usual dialog options"
-            >
-              <RotateCcw size={14} /> Reset to config
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={busy || list.configs.length < 2}
-              title={list.configs.length < 2 ? 'The last run config cannot be deleted' : 'Delete this run config'}
-              onClick={() => setDeleting(true)}
-            >
-              <Trash2 size={14} /> Delete
-            </Button>
-          </div>
-        )}
-        <label className="block">
-          <span className="mb-1.5 block text-xs font-medium text-ink-2">Description</span>
-          <Input
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            maxLength={200}
-            placeholder="What this config is for, e.g. Tests tagged @smoke, no retries"
-            className="w-full"
-          />
-        </label>
-        <p className="text-xs text-ink-2">
-          Each config is a set of defaults for runs from the dashboard. The <b>active</b> one applies to Start all, Run failed and Run
-          selected, and the Run tests dialog opens with it; the dialog can switch to another config for one run. An empty field uses the
-          project's Playwright config. The dialog shows the options and sections marked <b>Shown</b>, filled with these values.
-        </p>
-      </Card>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy || list.configs.length < 2}
+                title={list.configs.length < 2 ? 'The last run config cannot be deleted' : 'Delete this run config'}
+                onClick={() => setDeleting(true)}
+              >
+                <Trash2 size={14} /> Delete
+              </Button>
+            </div>
+          )}
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-medium text-ink-2">Description</span>
+            <Input
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              maxLength={200}
+              placeholder="What this config is for, e.g. Tests tagged @smoke, no retries"
+              className="w-full"
+            />
+          </label>
+          <p className="text-xs text-ink-2">
+            Each config is a set of defaults for runs from the dashboard. The <b>active</b> one applies to Start all, Run failed and Run
+            selected, and the Run tests dialog opens with it; the dialog can switch to another config for one run. An empty field uses the
+            project's Playwright config. The dialog shows the options and sections marked <b>Shown</b>, filled with these values.
+          </p>
+        </Card>
 
-      {OPTION_GROUPS.map((group) => (
-        <Card key={group} className="overflow-hidden">
-          <CardHeader title={group} />
+        {OPTION_GROUPS.map((group) => (
+          <Card key={group} className="overflow-hidden">
+            <CardHeader title={group} />
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[820px] table-fixed text-sm">
+                <thead className="border-y border-line bg-surface-2/60 text-left text-[11px] tracking-wide text-ink-2 uppercase">
+                  <tr>
+                    <th className="w-[32%] px-4 py-2 font-medium">Option</th>
+                    <th className="w-[20%] px-3 py-2 font-medium">Playwright config</th>
+                    <th className="px-3 py-2 font-medium">Default for dashboard runs</th>
+                    <th className="w-28 px-4 py-2 font-medium">Run dialog</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {RUN_OPTIONS.filter((o) => o.group === group).map((o) => {
+                    const cfg = fromConfig(o, config);
+                    const err = parsed.errors[o.key];
+                    return (
+                      <tr key={o.key} className="align-top">
+                        <td className="px-4 py-2.5">
+                          <div className="font-medium text-ink">{o.label}</div>
+                          <div className="text-xs text-ink-2">{o.help}</div>
+                        </td>
+                        <td className="truncate px-3 py-2.5 pt-3.5 font-mono text-xs text-ink-2">
+                          {config ? (cfg.value === undefined ? <span className="font-sans italic">Playwright default</span> : showOption(o.key, cfg.value)) : '…'}
+                        </td>
+                        <td className="px-3 py-2">
+                          <OptionInput
+                            option={o}
+                            text={texts[o.key] ?? ''}
+                            onChange={(t) => setTexts((cur) => ({ ...cur, [o.key]: t }))}
+                            inherited={cfg}
+                            error={err}
+                          />
+                          {err && (
+                            <p className="mt-1 text-xs" style={{ color: 'var(--st-failed)' }}>
+                              {err}
+                            </p>
+                          )}
+                          {!err && o.apply !== 'cli' && texts[o.key] && (
+                            <p className="mt-1 text-[11px] text-ink-2">Dashboard runs only: a terminal run does not get it.</p>
+                          )}
+                        </td>
+                        <td className="px-4 py-2">
+                          <ShowToggle on={visible.has(o.key)} onChange={(on) => show(o.key, on)} label={o.label} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        ))}
+
+        <Card className="overflow-hidden">
+          <CardHeader
+            title="Run dialog sections"
+            subtitle="What the Run tests dialog starts with, and whether it shows each section. A hidden section uses its default."
+          />
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] table-fixed text-sm">
               <thead className="border-y border-line bg-surface-2/60 text-left text-[11px] tracking-wide text-ink-2 uppercase">
                 <tr>
-                  <th className="w-[32%] px-4 py-2 font-medium">Option</th>
-                  <th className="w-[20%] px-3 py-2 font-medium">Playwright config</th>
-                  <th className="px-3 py-2 font-medium">Default for dashboard runs</th>
+                  <th className="w-[32%] px-4 py-2 font-medium">Section</th>
+                  <th className="px-3 py-2 font-medium">Default in the Run dialog</th>
                   <th className="w-28 px-4 py-2 font-medium">Run dialog</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {RUN_OPTIONS.filter((o) => o.group === group).map((o) => {
-                  const cfg = fromConfig(o, config);
-                  const err = parsed.errors[o.key];
-                  return (
-                    <tr key={o.key} className="align-top">
-                      <td className="px-4 py-2.5">
-                        <div className="font-medium text-ink">{o.label}</div>
-                        <div className="text-xs text-ink-2">{o.help}</div>
-                      </td>
-                      <td className="truncate px-3 py-2.5 pt-3.5 font-mono text-xs text-ink-2">
-                        {config ? (cfg.value === undefined ? <span className="font-sans italic">Playwright default</span> : showOption(o.key, cfg.value)) : '…'}
-                      </td>
-                      <td className="px-3 py-2">
-                        <OptionInput
-                          option={o}
-                          text={texts[o.key] ?? ''}
-                          onChange={(t) => setTexts((cur) => ({ ...cur, [o.key]: t }))}
-                          inherited={cfg}
-                          error={err}
-                        />
-                        {err && (
-                          <p className="mt-1 text-xs" style={{ color: 'var(--st-failed)' }}>
-                            {err}
-                          </p>
-                        )}
-                        {!err && o.apply !== 'cli' && texts[o.key] && (
-                          <p className="mt-1 text-[11px] text-ink-2">Dashboard runs only: a terminal run does not get it.</p>
-                        )}
-                      </td>
-                      <td className="px-4 py-2">
-                        <ShowToggle on={visible.has(o.key)} onChange={(on) => show(o.key, on)} label={o.label} />
-                      </td>
-                    </tr>
-                  );
-                })}
+                {DIALOG_ITEMS.map((item) => (
+                  <tr key={item.key} className="align-top">
+                    <td className="px-4 py-2.5">
+                      <div className="font-medium text-ink">{item.label}</div>
+                      <div className="text-xs text-ink-2">{item.help}</div>
+                    </td>
+                    <td className="min-w-0 px-3 py-2.5">{sectionDefault(item.key)}</td>
+                    <td className="px-4 py-2">
+                      <ShowToggle on={visible.has(item.key)} onChange={(on) => show(item.key, on)} label={item.label} />
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
         </Card>
-      ))}
-
-      <Card className="overflow-hidden">
-        <CardHeader
-          title="Run dialog sections"
-          subtitle="What the Run tests dialog starts with, and whether it shows each section. A hidden section uses its default."
-        />
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[820px] table-fixed text-sm">
-            <thead className="border-y border-line bg-surface-2/60 text-left text-[11px] tracking-wide text-ink-2 uppercase">
-              <tr>
-                <th className="w-[32%] px-4 py-2 font-medium">Section</th>
-                <th className="px-3 py-2 font-medium">Default in the Run dialog</th>
-                <th className="w-28 px-4 py-2 font-medium">Run dialog</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {DIALOG_ITEMS.map((item) => (
-                <tr key={item.key} className="align-top">
-                  <td className="px-4 py-2.5">
-                    <div className="font-medium text-ink">{item.label}</div>
-                    <div className="text-xs text-ink-2">{item.help}</div>
-                  </td>
-                  <td className="min-w-0 px-3 py-2.5">{sectionDefault(item.key)}</td>
-                  <td className="px-4 py-2">
-                    <ShowToggle on={visible.has(item.key)} onChange={(on) => show(item.key, on)} label={item.label} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+      </div>
     </div>
   );
 }

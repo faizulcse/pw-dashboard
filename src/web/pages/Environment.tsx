@@ -344,7 +344,7 @@ export function Environment({ projectDir }: { projectDir?: string }) {
   const unsafe = view.git && (view.git.tracked || !view.git.ignored);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
+    <div className="max-w-4xl space-y-4">
       <Card>
         <CardHeader
           title="Environment variables"
