@@ -319,6 +319,10 @@ OTP** on the page tries the settings without a test.
 - One phone serves one test at a time: tests on other workers wait for it.
 - Message text is never logged; the code is filled like any value, so it
   shows in traces and reports.
+- The sidebar shows **Active** next to Phone OTP while a phone is connected
+  and its SMS inbox is readable, **Check** when a phone needs attention and
+  **Off** when none is connected. It checks every 15 s, once the page has
+  been opened in that browser.
 - iPhones cannot be read over USB.
 
 ### Go-live sign-off

@@ -10,6 +10,8 @@
   keeps the settings runs get (sender, message text, code pattern,
   timeout, phone, adb path) and tries them with **Wait for the next OTP**.
   One test uses a phone at a time. The package now has an `exports` map.
+  The sidebar shows the phone's state next to Phone OTP (Active, Check or
+  Off), checked every 15 s once the page has been opened.
 - **Run configs** on the Run settings page: named sets of defaults
   (default, smoke, sanity, regression, parallel to start with), one file
   each in the data folder. Add, rename, copy, delete and save them; the

@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AboutInfo, Discovery, RunMeta, RunRequest } from '../shared/api';
+import type { PhoneStatus } from '../shared/otp';
 import { SignoffDialog } from './components/Signoff';
 import { RunSettingsPage } from './pages/RunSettingsPage';
 import { PhoneOtpPage } from './pages/PhoneOtpPage';
@@ -38,6 +39,7 @@ import {
   closeBrowsers,
   getAbout,
   getDiscovery,
+  getPhoneStatus,
   getRun,
   refreshDiscovery,
   restartServer,
@@ -98,10 +100,65 @@ function readRoute(): { page: PageId; param?: string } {
   return { page: id, param: param ? decodeURIComponent(param) : undefined };
 }
 
+/** Remembers that the Phone OTP page was opened, so the sidebar checks the phone from then on. */
+const PHONE_USED = 'pw-dashboard:phone-used';
+
+/**
+ * The phone's state for the sidebar: Active (a phone whose SMS adb can read), Check (a phone that needs
+ * attention) or Off. Checked every 15 s while the tab is visible, once the Phone OTP page has been opened
+ * (checking starts adb's background service, which people who never use it should not get).
+ */
+function usePhoneBadge(onPage: boolean): { label: string; color: string; title: string } | null {
+  const [used, setUsed] = useState(() => localStorage.getItem(PHONE_USED) === '1');
+  const [status, setStatus] = useState<PhoneStatus | null>(null);
+  useEffect(() => {
+    if (onPage && !used) {
+      localStorage.setItem(PHONE_USED, '1');
+      setUsed(true);
+    }
+  }, [onPage, used]);
+  useEffect(() => {
+    if (!used) return;
+    let alive = true;
+    const check = () => {
+      if (document.hidden) return;
+      getPhoneStatus()
+        .then((s) => alive && setStatus(s))
+        .catch(() => alive && setStatus({ error: 'The server did not answer', devices: [] }));
+    };
+    check();
+    const t = setInterval(check, 15_000);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      alive = false;
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [used]);
+  if (!used || !status) return null;
+  const active = status.devices.find((d) => d.state === 'device' && d.sms === 'ok');
+  if (active) {
+    const name = [active.manufacturer, active.model].filter(Boolean).join(' ') || active.serial;
+    return { label: 'Active', color: 'var(--st-passed)', title: `${name} is connected and its SMS inbox is readable` };
+  }
+  const other = status.devices[0];
+  if (other) {
+    const why =
+      other.state === 'unauthorized'
+        ? 'accept the USB debugging prompt on the phone'
+        : other.state !== 'device'
+          ? `the phone is ${other.state}`
+          : 'adb cannot read its SMS inbox';
+    return { label: 'Check', color: 'var(--st-flaky)', title: `A phone is connected, but ${why}` };
+  }
+  return { label: 'Off', color: 'var(--ink-3)', title: status.error ?? 'No phone connected' };
+}
+
 export function App() {
   const [settings, updateSettings] = useSettings();
   const theme = useApplyTheme(settings.theme);
   const [route, setRoute] = useState(readRoute);
+  const phone = usePhoneBadge(route.page === 'phone');
   const [testId, setTestId] = useState<string>();
   const server = useServer();
   const { runs: listed, project: runsProject, error: runsError } = useRunList(server.runsVersion);
@@ -371,6 +428,16 @@ export function App() {
               >
                 <n.icon size={16} />
                 {n.label}
+                {n.id === 'phone' && phone && (
+                  <span
+                    className="ml-auto inline-flex items-center gap-1 text-[11px] font-normal text-ink-2"
+                    title={phone.title}
+                    aria-label={`Phone: ${phone.label}. ${phone.title}`}
+                  >
+                    <span className="size-2 rounded-full" style={{ background: phone.color }} />
+                    {phone.label}
+                  </span>
+                )}
                 {n.id === 'failures' && state && state.counts.failed + state.counts.timedOut > 0 && (
                   <span className="ml-auto rounded-full bg-surface-2 px-1.5 text-[11px] text-ink tabular">
                     {state.counts.failed + state.counts.timedOut}
