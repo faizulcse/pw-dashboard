@@ -62,7 +62,6 @@ const td = 'border-b border-line px-2 py-1 align-top';
 export function PrintReport({ runId }: { runId: string }) {
   const [data, setData] = useState<Loaded>();
   const [error, setError] = useState<string>();
-  const autoPrint = new URLSearchParams(window.location.search).has('print');
 
   useEffect(() => {
     document.documentElement.dataset.theme = 'light';
@@ -79,8 +78,7 @@ export function PrintReport({ runId }: { runId: string }) {
   useEffect(() => {
     if (!data) return;
     document.body.dataset.reportReady = '1';
-    if (autoPrint) setTimeout(() => window.print(), 300);
-  }, [data, autoPrint]);
+  }, [data]);
 
   if (error) return <p className="p-8 text-sm">Cannot build the report: {error}</p>;
   if (!data) return <p className="p-8 text-sm text-ink-2">Preparing the report…</p>;

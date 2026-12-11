@@ -154,9 +154,9 @@ export async function downloadSignoffPdf(runId: string): Promise<void> {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-/** The printable report of a run; `print` opens the browser's print dialog. */
-export function printUrl(runId: string, print = false): string {
-  return `./${print ? '?print=1' : ''}#/print/${encodeURIComponent(runId)}`;
+/** The printable report of a run; its Print button opens the browser's print dialog. */
+export function printUrl(runId: string): string {
+  return `./#/print/${encodeURIComponent(runId)}`;
 }
 
 /** Stops the dashboard server; returns how to start it again. */

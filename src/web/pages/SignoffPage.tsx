@@ -174,7 +174,7 @@ export function SignoffPage({ runs, runningId, onOpenRun }: { runs: RunListItem[
                                     {pdfBusy === r.runId ? <LoaderCircle size={13} className="animate-spin" /> : <FileDown size={13} />} PDF
                                   </Button>
                                   <a
-                                    href={printUrl(r.runId, true)}
+                                    href={printUrl(r.runId)}
                                     target="_blank"
                                     rel="noreferrer"
                                     aria-label={`Print the sign-off of the run of ${formatDateTime(r.startedAt)}`}

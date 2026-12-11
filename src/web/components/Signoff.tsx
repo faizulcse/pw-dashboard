@@ -336,7 +336,7 @@ export function SignoffDialog({ open, onClose, runId }: { open: boolean; onClose
               const win = window.open('about:blank', '_blank');
               const ok = await sign();
               setBusy(null);
-              if (ok && win) win.location.href = printUrl(runId, true);
+              if (ok && win) win.location.href = printUrl(runId);
               else win?.close();
             }}
           >
