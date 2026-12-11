@@ -4,6 +4,9 @@
 
 ### Added
 
+- **Environment**: choose the folder of the `.env` files (inside the
+  project's repository; folders with `.env` files are suggested), and
+  create or delete `.env.<name>` files.
 - **Explorer Project** page: the project folder as a tree, and files opened
   in tabs in Monaco (the editor of VS Code) to view, edit and save
   (Cmd/Ctrl+S). It warns before closing unsaved files and when a file
@@ -11,6 +14,8 @@
   project folder. Monaco loads only when the page is opened.
   Terminal and Environment are now tabs of this page instead of sidebar
   entries (#/terminal and #/environment still open them).
+  Installing the project's dependencies and browsers ("Set up the project")
+  moved from Import Project to a Setup tab of this page.
 - **Live view**: with Run settings → Live view: On, a running test in
   Chrome, Edge or Chromium has a **Watch** button on Live Execution that
   shows the page it drives, live, under its row (watch-only; the browser

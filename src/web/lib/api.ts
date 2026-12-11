@@ -255,12 +255,40 @@ export async function listClones(): Promise<ClonedRepo[]> {
 
 export interface EnvFileView {
   dir: string;
+  /** The env folder relative to the project folder ('' when it is the project folder). */
+  folder: string;
   file: string;
   exists: boolean;
   files: string[];
   git: { ignored: boolean; tracked: boolean } | null;
   /** run: shown in the Run dialog; null: cannot be. */
   entries: { key: string; length: number; blocked?: string; run: boolean | null }[];
+}
+
+export interface EnvFolders {
+  folder: string;
+  dir: string;
+  projectDir: string;
+  /** The env folder must be inside this folder (the project's repository). */
+  boundary: string;
+  suggestions: { folder: string; files: string[] }[];
+}
+
+export async function getEnvFolders(): Promise<EnvFolders> {
+  return json<EnvFolders>(await fetch('/api/env/folders', { cache: 'no-store' }));
+}
+
+/** Chooses the folder of the .env files (relative to the project folder, or absolute; '' = the project folder). */
+export async function setEnvFolder(folder: string): Promise<EnvFileView> {
+  return json<EnvFileView>(await post('/api/env/folder', { folder }));
+}
+
+export async function createEnvFile(file: string): Promise<EnvFileView> {
+  return json<EnvFileView>(await post('/api/env/file-create', { file }));
+}
+
+export async function deleteEnvFile(file: string): Promise<EnvFileView> {
+  return json<EnvFileView>(await post('/api/env/file-delete', { file }));
 }
 
 export async function getEnvFile(file: string): Promise<EnvFileView> {

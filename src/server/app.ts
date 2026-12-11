@@ -37,7 +37,7 @@ import { phoneStatus, smsMark, waitForSms } from '../otp';
 import { readOtpSettings, writeOtpSettings } from './otp';
 import { FileError, ProjectFiles } from './files';
 import type { LiveView } from './live-view';
-import type { Terminal } from './terminal';
+import { repoRoot, type Terminal } from './terminal';
 import { PdfError, readProfile, readRecord, renderPdf, writeProfile, writeRecord } from './signoff';
 import { runCommand } from './command';
 import { EnvFileError, EnvFiles } from './envfile';
@@ -153,6 +153,7 @@ export function createApp(opts: AppOptions): express.Express {
   const envFiles = new EnvFiles(
     () => ws.project.dir,
     () => ws.project.dataDir,
+    () => repoRoot(ws.project.dir) ?? ws.project.dir,
   );
   const envRoute =
     (fn: (req: Request) => unknown) =>
@@ -192,6 +193,31 @@ export function createApp(opts: AppOptions): express.Express {
     envRoute(async (req) => {
       envFiles.setRun((req.body ?? {}) as Record<string, unknown>);
       return envFiles.view((req.body as { file?: unknown })?.file);
+    }),
+  );
+  app.get(
+    '/api/env/folders',
+    envRoute(() => envFiles.folders()),
+  );
+  app.post(
+    '/api/env/folder',
+    envRoute((req) => {
+      envFiles.setFolder((req.body ?? {}) as Record<string, unknown>);
+      return envFiles.view('.env');
+    }),
+  );
+  app.post(
+    '/api/env/file-create',
+    envRoute((req) => {
+      envFiles.createFile((req.body ?? {}) as Record<string, unknown>);
+      return envFiles.view((req.body as { file?: unknown })?.file);
+    }),
+  );
+  app.post(
+    '/api/env/file-delete',
+    envRoute((req) => {
+      envFiles.deleteFile((req.body ?? {}) as Record<string, unknown>);
+      return envFiles.view('.env');
     }),
   );
   app.post(

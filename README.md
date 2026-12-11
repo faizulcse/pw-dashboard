@@ -110,8 +110,8 @@ background. If one is already running on the port, `start` just opens it.
 | **Configuration**     | The configuration the run used                                                                                          |
 | **Run settings**      | [Defaults](#run-settings) for runs from the dashboard, and which options the Run tests dialog shows                     |
 | **Phone OTP**         | Read [SMS one-time codes](#phone-otp) from an Android phone on USB in tests                                             |
-| **Import Project**    | Change the project, install dependencies and browsers, create or clone a project                                        |
-| **Explorer Project**  | Tabs: [files](#explorer-project) in VS Code's editor, [Terminal](#terminal), [Environment](#environment-variables)      |
+| **Import Project**    | Change the project, create or clone a project                                                                           |
+| **Explorer Project**  | Tabs: [files](#explorer-project), [Setup](#import-project), [Environment](#environment-variables), [Terminal](#terminal)|
 | **Settings**          | Theme, replay, the recorded-run banner, the stop grace period                                                           |
 | **About**             | pw-dashboard's version and links, the server (address, process, Node.js, data and install folders) and the open project |
 
@@ -218,6 +218,17 @@ The **Environment** page edits the project's `.env` file, or another
 **Add new environment variable** above. The project loads the file itself
 (`process.loadEnvFile` or dotenv), so runs from the dashboard and from a
 terminal both see the changes.
+
+- **Folder:** the `.env` files are read from the project folder unless
+  **Change** picks another one: type a path (relative to the project
+  folder, or full) or choose one of the folders found with `.env` files. It
+  must be inside the project's repository (or the project folder when it is
+  not in one), e.g. a monorepo's root. The choice is kept per project. The
+  Run dialog then offers that folder's files; the project itself loads a
+  file there only if its config reads that folder.
+- **New** creates an empty `.env.<name>` in the folder (mode 600), and
+  **Delete** removes the chosen one after a confirmation, with its Run
+  dialog choices.
 
 - Comments, blank lines, order and `export` prefixes are kept; values are
   quoted so Node's loader reads them back exactly. A new file is readable by
@@ -347,8 +358,9 @@ OTP** on the page tries the settings without a test.
 
 ### Explorer Project
 
-Explorer Project has three tabs: **Project** (the files, below),
-**Terminal** and **Environment**. Switching tabs keeps open files and the
+Explorer Project has four tabs: **Project** (the files, below), **Setup**
+(dependencies and browsers, see [Import Project](#import-project)),
+**Environment** and **Terminal**. Switching tabs keeps open files and the
 shell's screen as they are.
 
 **Explorer Project** shows the project folder as a tree on the left (`.git`
@@ -427,6 +439,10 @@ with the project's own Playwright Chromium; when that is not installed, use
 Print → Save as PDF.
 
 ### Import Project
+
+**Import Project** chooses the project. Checking it and installing its
+dependencies and browsers is on the **Setup** tab of Explorer Project (the
+banner shown when the tests cannot be listed opens it too).
 
 Every step shows the exact command and the folder it runs in, with **Copy**;
 run it from the dashboard (live output, **Cancel**) or paste it into a

@@ -63,7 +63,7 @@ import { About } from './pages/About';
 import { Config } from './pages/Config';
 import { Environment } from './pages/Environment';
 import { SignoffPage } from './pages/SignoffPage';
-import { SetupPage } from './pages/SetupPage';
+import { InstallTab, SetupPage } from './pages/SetupPage';
 import { Explorer } from './pages/Explorer';
 import { Failures } from './pages/Failures';
 import { History } from './pages/History';
@@ -87,6 +87,7 @@ const NAV: { id: PageId; label: string; icon: typeof Activity; under?: PageId }[
   { id: 'code', label: 'Explorer Project', icon: FolderTree },
   { id: 'terminal', label: 'Terminal', icon: SquareTerminal, under: 'code' },
   { id: 'environment', label: 'Environment', icon: Variable, under: 'code' },
+  { id: 'install', label: 'Setup', icon: Wrench, under: 'code' },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
   { id: 'about', label: 'About', icon: Info },
 ];
@@ -599,7 +600,7 @@ export function App() {
           {!waiting &&
             state &&
             selected &&
-            !['settings', 'environment', 'terminal', 'code', 'setup', 'signoff', 'history', 'about'].includes(route.page) &&
+            !['settings', 'environment', 'terminal', 'code', 'install', 'setup', 'signoff', 'history', 'about'].includes(route.page) &&
             // Closed by its × (Settings turns it back on); still shown live, or when another run is live.
             (settings.showReportBanner || (viewingLive && busy) || (busy && selected !== current?.runId)) && (
               <ModeBanner
@@ -709,7 +710,7 @@ export function App() {
                     <p className="text-xs whitespace-pre-wrap" style={{ color: 'var(--st-failed)' }}>
                       The tests cannot be listed: {discoveryError.split('\n')[0]}
                     </p>
-                    <Button onClick={() => go('setup')}>
+                    <Button onClick={() => go('install')}>
                       <Wrench size={14} /> Set up project
                     </Button>
                   </div>
@@ -991,7 +992,7 @@ function Restarting({ oldPid, startCommand }: { oldPid: number; startCommand: st
   );
 }
 
-const WORKSPACE_TABS = ['code', 'terminal', 'environment'] as const;
+const WORKSPACE_TABS = ['code', 'install', 'environment', 'terminal'] as const;
 
 /**
  * Explorer Project: the project's files, its Terminal and its Environment as tabs.
@@ -1001,12 +1002,12 @@ const WORKSPACE_TABS = ['code', 'terminal', 'environment'] as const;
 function Workspace({ tab, projectDir }: { tab: PageId; projectDir?: string }) {
   const [opened, setOpened] = useState<Set<PageId>>(() => new Set([tab]));
   useEffect(() => setOpened((s) => (s.has(tab) ? s : new Set([...s, tab]))), [tab]);
-  const label: Record<string, string> = { code: 'Project', terminal: 'Terminal', environment: 'Environment' };
+  const label: Record<string, string> = { code: 'Project', terminal: 'Terminal', environment: 'Environment', install: 'Setup' };
   return (
     <div className="space-y-3">
       <div className="flex gap-1 border-b border-line" role="tablist" aria-label="Explorer Project">
         {WORKSPACE_TABS.map((id) => {
-          const Icon = id === 'code' ? FolderTree : id === 'terminal' ? SquareTerminal : Variable;
+          const Icon = id === 'code' ? FolderTree : id === 'terminal' ? SquareTerminal : id === 'environment' ? Variable : Wrench;
           return (
             <a
               key={id}
@@ -1036,6 +1037,7 @@ function Workspace({ tab, projectDir }: { tab: PageId; projectDir?: string }) {
         </div>
       )}
       {tab === 'environment' && <Environment projectDir={projectDir} />}
+      {tab === 'install' && <InstallTab />}
     </div>
   );
 }

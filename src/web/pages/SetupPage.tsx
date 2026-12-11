@@ -3,12 +3,27 @@ import { ProjectSetup } from '../components/ProjectSetup';
 import { Card, CardHeader } from '../components/ui';
 import { useControl } from '../lib/control';
 
-/** Import Project: which project (local, GitHub, new), then its dependencies and browsers, with the commands. */
+/** Import Project: which project (local, GitHub, new). Its dependencies and browsers are on Explorer Project → Setup. */
 export function SetupPage() {
-  const c = useControl();
   return (
     <div className="max-w-4xl space-y-4">
       <ProjectPicker />
+      <p className="text-sm text-ink-2">
+        Then install the project's dependencies and browsers on{' '}
+        <a href="#/install" className="font-medium text-accent-ink hover:underline">
+          Explorer Project → Setup
+        </a>
+        .
+      </p>
+    </div>
+  );
+}
+
+/** Explorer Project → Setup: the project's dependencies and browsers, with the commands. */
+export function InstallTab() {
+  const c = useControl();
+  return (
+    <div className="max-w-4xl">
       <Card>
         <CardHeader
           title="Set up the project"
