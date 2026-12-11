@@ -389,3 +389,8 @@ export async function getSetupJob(id: string): Promise<SetupJob> {
 export async function cancelSetupJob(id: string): Promise<void> {
   await json<unknown>(await post(`/api/setup/jobs/${encodeURIComponent(id)}/cancel`, {}));
 }
+
+/** The token for Live view's WebSocket. */
+export async function getLiveViewToken(): Promise<string> {
+  return (await json<{ token: string }>(await fetch('/api/live-view', { cache: 'no-store' }))).token;
+}

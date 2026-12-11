@@ -222,6 +222,8 @@ export function validateRunRequest(
   if (Object.keys(applied.config).length || Object.keys(applied.use).length) {
     env[OVERRIDES_ENV] = JSON.stringify({ config: applied.config, use: applied.use });
   }
+  // Read by the wrapper config: Chromium-based browsers open a debugging port for Live view.
+  if (applied.liveView) env[ENV.liveView] = '1';
   // Read by the reporter, so the run is shown as a dry run.
   if (raw.dryRun === true) env[DRY_RUN_ENV] = '1';
   if (environment) {

@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import type { AboutInfo, ServerStatus, StreamMessage } from '../shared/api';
-import type { MonitorEvent } from '../shared/events';
+import { ENV, type MonitorEvent } from '../shared/events';
 import { markIncomplete, reduceEvents } from '../shared/run-state';
 import { SignoffError, evaluate, validateProfile, validateSignoff, type SignoffSummary } from '../shared/signoff';
 import { OptionError, validateRunSettings } from '../shared/run-settings';
@@ -35,6 +35,7 @@ import { RequestError, validateRunRequest } from './validate';
 import { OTP_ENV, OtpSettingsError, validateOtpSettings } from '../shared/otp';
 import { phoneStatus, smsMark, waitForSms } from '../otp';
 import { readOtpSettings, writeOtpSettings } from './otp';
+import type { LiveView } from './live-view';
 import type { Terminal } from './terminal';
 import { PdfError, readProfile, readRecord, renderPdf, writeProfile, writeRecord } from './signoff';
 import { runCommand } from './command';
@@ -69,6 +70,7 @@ export interface AppOptions {
   restart: () => void;
   /** The Terminal page's sandboxed shell. */
   terminal: Terminal;
+  liveView: LiveView;
 }
 
 function failingTestIds(events: MonitorEvent[]): string[] {
@@ -563,6 +565,8 @@ export function createApp(opts: AppOptions): express.Express {
   /* ---------- terminal: a sandboxed shell in the project (the WebSocket is in index.ts) ---------- */
 
   app.get('/api/terminal', (_req, res) => void res.json(opts.terminal.info()));
+  // The token for Live view's WebSocket (other sites cannot read it: no CORS headers).
+  app.get('/api/live-view', (_req, res) => void res.json({ token: opts.liveView.token }));
   // `npx playwright test` typed in the Terminal page: the dashboard follows the run (see terminal-run).
   app.post('/api/terminal/runs', (req, res) => {
     const body = (req.body ?? {}) as { token?: unknown; args?: unknown; cwd?: unknown; pid?: unknown };
@@ -581,7 +585,10 @@ export function createApp(opts: AppOptions): express.Express {
     }
     try {
       const otp = readOtpSettings(project);
-      const started = ws.manager.adopt(args as string[], pid, Object.keys(otp).length ? { [OTP_ENV]: JSON.stringify(otp) } : {});
+      const extra: Record<string, string> = Object.keys(otp).length ? { [OTP_ENV]: JSON.stringify(otp) } : {};
+      // Live view follows the active run config, as for runs from the dashboard.
+      if (readRunSettings(project)?.values.liveView === true) extra[ENV.liveView] = '1';
+      const started = ws.manager.adopt(args as string[], pid, extra);
       res.json({ runId: started.meta.runId, cli: project.cli, wrapper: started.wrapper, env: started.env });
     } catch (e) {
       res.status(e instanceof ConflictError ? 409 : 500).json({ error: e instanceof ConflictError ? 'a dashboard run is already in progress' : (e as Error).message });

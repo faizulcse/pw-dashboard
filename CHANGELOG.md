@@ -4,6 +4,10 @@
 
 ### Added
 
+- **Live view**: with Run settings → Live view: On, a running test in
+  Chrome, Edge or Chromium has a **Watch** button on Live Execution that
+  shows the page it drives, live, under its row (watch-only; the browser
+  listens on a random port of 127.0.0.1 while the run lasts).
 - **Terminal** page: a zsh shell in the project, for example for the
   `claude` CLI, in a macOS sandbox that only lets it use the project, the
   pw-dashboard folder and the tool folders a shell and Claude Code need

@@ -189,7 +189,7 @@ export class RunManager extends EventEmitter<RunManagerEvents> {
       const wrapper = writeWrapper(this.project, this.store.outputDir(runId), this.store.reportDir(runId), this.reporterPath);
       const meta: RunMeta = {
         runId,
-        request: { terminal: args },
+        request: { terminal: args, ...(env[ENV.liveView] === '1' ? { options: { liveView: true } } : {}) },
         args: ['playwright', 'test', '-c', '.pw-dashboard.config.ts', ...args],
         pid,
         startedAt: Date.now(),

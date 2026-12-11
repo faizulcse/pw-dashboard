@@ -179,6 +179,25 @@ browser (Chromium, Chrome, Edge, Firefox, WebKit) and the Playwright device
 preset its project uses (e.g. Desktop Chrome, Pixel 7), found by its user
 agent; without a preset it shows Desktop or Mobile and the viewport.
 
+### Live view
+
+With **Run settings → Browser → Live view: On**, a running test in Chrome,
+Edge or Chromium gets a **Watch** button on Live Execution. It opens, under
+the test's row, the page the test drives as it happens: clicks, typing and
+navigation, headed or headless, at the project's viewport (a Pixel 7 project
+shows a phone-sized page). **Hide** closes it, and it closes by itself when
+the test ends. Several tests can be watched at once. It is watch-only.
+
+Firefox and WebKit have no such stream, so their tests have no Watch button.
+For a look afterwards, use the test's trace or video.
+
+How it works: the run's temporary config gives each Chromium-based browser
+`--remote-debugging-port=0` (a random port on 127.0.0.1) and a marker naming
+the run and the worker. The dashboard finds the browser by that marker and
+streams its page with the DevTools screencast, only while someone watches.
+Runs typed in the [Terminal](#terminal) follow the active run config's Live
+view setting.
+
 ### Browser sessions
 
 On Live Execution, **Browser sessions** lists the Playwright browsers running
@@ -520,6 +539,11 @@ dashboard adds its reporter to them instead.)
   values.
 - Only the browser kind, process id, start time and headless flag of browser
   sessions leave the server, never their command lines.
+- [Live view](#live-view) is off unless turned on in Run settings. While a
+  run with it lasts, each Chromium-based browser listens on a random port of
+  127.0.0.1, which other programs on the computer could reach. The
+  dashboard's live view WebSocket checks host, origin and a per-server
+  token, and only watches: it sends the page no input.
 
 ## Development
 

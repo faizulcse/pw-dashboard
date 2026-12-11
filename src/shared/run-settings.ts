@@ -32,7 +32,7 @@ export interface RunOption {
   /** Labels for a bool's true and false. */
   onOff?: [string, string];
   placeholder?: string;
-  apply: 'cli' | 'config' | 'use' | 'slowMo';
+  apply: 'cli' | 'config' | 'use' | 'slowMo' | 'liveView';
   /** The value in the project's config, when the reporter reports it. */
   fromConfig?: (c: SafeConfig) => OptionValue | undefined;
 }
@@ -51,6 +51,7 @@ export const RUN_OPTIONS: RunOption[] = [
   // Browser
   { key: 'headed', label: 'Browser window', group: 'Browser', kind: 'bool', onOff: ['Headed', 'Headless'], apply: 'cli', help: 'Shows the browser while the tests run (--headed).', fromConfig: (c) => first(c)?.use.headless === false },
   { key: 'slowMo', label: 'Slow motion (ms)', group: 'Browser', kind: 'int', min: 0, max: 5000, apply: 'slowMo', help: 'Pauses this long before each browser action (launchOptions.slowMo).' },
+  { key: 'liveView', label: 'Live view', group: 'Browser', kind: 'bool', onOff: ['On', 'Off'], apply: 'liveView', help: 'Live Execution can show the page a running test drives (Chrome, Edge and Chromium). While the run lasts, each of those browsers listens on a random port of 127.0.0.1.' },
   { key: 'baseURL', label: 'Base URL', group: 'Browser', kind: 'text', placeholder: 'https://staging.example.com', apply: 'use', help: 'The URL page.goto("/") opens.', fromConfig: (c) => first(c)?.use.baseURL },
   { key: 'locale', label: 'Locale', group: 'Browser', kind: 'text', placeholder: 'en-US', apply: 'use', help: 'The browser language and formats.', fromConfig: (c) => first(c)?.use.locale },
   { key: 'timezoneId', label: 'Time zone', group: 'Browser', kind: 'text', placeholder: 'Europe/London', apply: 'use', help: 'The browser time zone.', fromConfig: (c) => first(c)?.use.timezoneId },
@@ -281,15 +282,18 @@ export function applyOptions(values: RunOptionValues): {
   config: Record<string, OptionValue>;
   use: Record<string, OptionValue>;
   slowMo?: number;
+  liveView?: boolean;
 } {
   const args: string[] = [];
   const config: Record<string, OptionValue> = {};
   const use: Record<string, OptionValue> = {};
   let slowMo: number | undefined;
+  let liveView = false;
   for (const o of RUN_OPTIONS) {
     const v = values[o.key];
     if (v === undefined) continue;
     if (o.apply === 'slowMo') slowMo = v as number;
+    else if (o.apply === 'liveView') liveView = v === true;
     else if (o.apply === 'config') config[o.key] = v;
     else if (o.apply === 'use') use[o.key] = v;
     else if (o.key === 'headed') {
@@ -301,5 +305,5 @@ export function applyOptions(values: RunOptionValues): {
       args.push(`--${flag}=${v}`);
     }
   }
-  return { args, config, use, ...(slowMo ? { slowMo } : {}) };
+  return { args, config, use, ...(slowMo ? { slowMo } : {}), ...(liveView ? { liveView } : {}) };
 }

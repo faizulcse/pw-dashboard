@@ -262,6 +262,8 @@ export const ENV = {
   dryRun: 'PW_DASHBOARD_DRY_RUN',
   /** Config and `use` overrides from Run settings and the Run dialog, as JSON ({ config, use }). */
   overrides: 'PW_DASHBOARD_OVERRIDES',
+  /** Set to 1 when the run has Live view on: Chromium-based browsers open a debugging port. */
+  liveView: 'PW_DASHBOARD_LIVE_VIEW',
 } as const;
 
 /** Which steps the reporter records. */
