@@ -260,6 +260,8 @@ export const ENV = {
   configFile: 'PW_DASHBOARD_CONFIG_FILE',
   /** Set to 1 for a dry run started from the dashboard (`--list`). */
   dryRun: 'PW_DASHBOARD_DRY_RUN',
+  /** Config and `use` overrides from Run settings and the Run dialog, as JSON ({ config, use }). */
+  overrides: 'PW_DASHBOARD_OVERRIDES',
 } as const;
 
 /** Which steps the reporter records. */

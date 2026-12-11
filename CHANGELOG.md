@@ -4,6 +4,15 @@
 
 ### Added
 
+- **Run settings** page: every Playwright option a run can change
+  (workers, retries, repeat each, max failures, fully parallel, forbid only,
+  browser window, slow motion, base URL, locale, time zone, color scheme,
+  HTTPS errors, test id attribute, timeouts, trace, screenshot, video,
+  snapshots) with the config's value, a project default for every
+  dashboard run, and whether the Run dialog shows it. The Run dialog's
+  options and sections follow it; a field shows what it inherits and can
+  be changed for one run. Options without a CLI flag are set by the run's
+  wrapper config and listed under the terminal command.
 - **Browser / device** column in Live Execution: the browser and the
   Playwright device preset (e.g. Pixel 7) of each test's project.
 - **Dry run** option in the Run dialog: lists the matching tests with

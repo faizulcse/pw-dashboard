@@ -5,6 +5,7 @@
  */
 import path from 'node:path';
 import { TEST_DATA_ENV } from '../shared/api';
+import { RUN_OPTIONS, showOption } from '../shared/run-settings';
 import type { FileEnvChoice } from './envfile';
 import type { ValidatedRun } from './validate';
 
@@ -22,6 +23,8 @@ export interface RunCommand {
   command: string;
   /** How many values are masked in `command` (a copy with reveal shows them). */
   secrets: number;
+  /** Options this run gets that a terminal run does not (set by the dashboard's wrapper config), e.g. "Video: on". */
+  dashboardOnly: string[];
 }
 
 /**
@@ -66,5 +69,9 @@ export function runCommand(
   const command = [...assignments, 'npx', 'playwright', 'test', ...configArgs, ...run.args].map((p, i) =>
     i < assignments.length || ['npx', 'playwright', 'test'].includes(p) ? p : shellQuote(p),
   );
-  return { command: command.join(' '), secrets };
+  const options = run.request.options ?? {};
+  const dashboardOnly = RUN_OPTIONS.filter(
+    (o) => options[o.key] !== undefined && (o.apply !== 'cli' || (o.key === 'headed' && options[o.key] === false)),
+  ).map((o) => `${o.label.replace(/ \(ms\)$/, '')}: ${showOption(o.key, options[o.key])}`);
+  return { command: command.join(' '), secrets, dashboardOnly };
 }

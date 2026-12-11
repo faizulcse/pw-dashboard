@@ -21,6 +21,11 @@ export interface RunRequest {
   workers?: number;
   retries?: number;
   headed?: boolean;
+  /**
+   * Playwright options for this run (see RUN_OPTIONS in run-settings). In a
+   * stored run: every option the run used, Run settings defaults included.
+   */
+  options?: Record<string, number | boolean | string>;
   /** List the matching tests without running them (`--list`). */
   dryRun?: boolean;
   /** Slows every browser action by this many milliseconds (launchOptions.slowMo), 0–5000. */

@@ -1,6 +1,7 @@
 import type { AboutInfo, BrowserSession, ClonedRepo, Discovery, EnvironmentInfo, FolderListing, GitHubAuth, NoProjectStatus, OpenProjectRequest, RecentProject, RemoteJob, RepoInfo, RunListItem, RunMeta, RunRequest, ServerStatus, SetupCommand, SetupJob, SetupStatus } from '../../shared/api';
 import type { MonitorEvent } from '../../shared/events';
 import type { Decision, SignoffProfile, SignoffRecord, SignoffSummary } from '../../shared/signoff';
+import type { RunSettings } from '../../shared/run-settings';
 
 export class ApiError extends Error {
   constructor(
@@ -283,8 +284,27 @@ export async function getEnvFileNames(): Promise<string[]> {
 }
 
 /** The terminal command for a Run dialog choice; reveal includes the masked values (for Copy). */
-export async function getRunCommand(request: RunRequest, reveal = false): Promise<{ command: string; secrets: number }> {
-  return json<{ command: string; secrets: number }>(await post('/api/runs/command', { request, reveal }));
+export interface RunCommandInfo {
+  command: string;
+  secrets: number;
+  /** Options a terminal run does not get (set by the dashboard's wrapper config). */
+  dashboardOnly: string[];
+}
+
+export async function getRunCommand(request: RunRequest, reveal = false): Promise<RunCommandInfo> {
+  return json<RunCommandInfo>(await post('/api/runs/command', { request, reveal }));
+}
+
+/* ---------- run settings ---------- */
+
+export async function getRunSettings(): Promise<RunSettings> {
+  return json<RunSettings>(await fetch('/api/run-settings', { cache: 'no-store' }));
+}
+
+export async function saveRunSettings(settings: RunSettings): Promise<RunSettings> {
+  return json<RunSettings>(
+    await fetch('/api/run-settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) }),
+  );
 }
 
 /* ---------- project setup ---------- */

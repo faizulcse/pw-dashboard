@@ -24,6 +24,8 @@ import type { AboutInfo, ServerStatus, StreamMessage } from '../shared/api';
 import type { MonitorEvent } from '../shared/events';
 import { markIncomplete, reduceEvents } from '../shared/run-state';
 import { SignoffError, evaluate, validateProfile, validateSignoff, type SignoffSummary } from '../shared/signoff';
+import { OptionError, validateRunSettings } from '../shared/run-settings';
+import { readRunSettings, writeRunSettings } from './run-settings';
 import { ProjectError } from './project';
 import { ConflictError } from './runner';
 import { RUN_ID, isInside } from './store';
@@ -392,8 +394,12 @@ export function createApp(opts: AppOptions): express.Express {
       if (e instanceof EnvFileError) throw new RequestError(e.message);
       throw e;
     }
-    const run = validateRunRequest(body, discovery, (runId) =>
-      ws.manager.store.exists(runId) ? failingTestIds(readEvents(ws.manager.store.eventsFile(runId))) : null,
+    // Run settings defaults apply to every run from the dashboard; the request's options win over them.
+    const run = validateRunRequest(
+      body,
+      discovery,
+      (runId) => (ws.manager.store.exists(runId) ? failingTestIds(readEvents(ws.manager.store.eventsFile(runId))) : null),
+      readRunSettings(ws.project).values,
     );
     // Lowest first: the chosen .env file, then the ticked .env variables, then the dialog's own rows and ENVIRONMENT.
     run.env = { ...whole?.env, ...picked.env, ...run.env };
@@ -459,6 +465,20 @@ export function createApp(opts: AppOptions): express.Express {
     const file = ws.manager.store.eventsFile(id);
     if (!fs.existsSync(file)) return void res.send('');
     fs.createReadStream(file).pipe(res);
+  });
+
+  /* ---------- run settings: defaults for dashboard runs, and what the Run dialog shows ---------- */
+
+  app.get('/api/run-settings', (_req, res) => void res.json(readRunSettings(ws.project)));
+
+  app.put('/api/run-settings', (req, res) => {
+    try {
+      const settings = validateRunSettings(req.body);
+      writeRunSettings(ws.project, settings);
+      res.json(settings);
+    } catch (e) {
+      res.status(e instanceof OptionError ? 400 : 500).json({ error: (e as Error).message });
+    }
   });
 
   /* ---------- go-live sign-off ---------- */

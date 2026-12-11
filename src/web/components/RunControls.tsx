@@ -28,11 +28,13 @@ import {
   type TestDataRow,
 } from '../../shared/api';
 import type { RunState } from '../../shared/run-state';
-import { getEnvFile, getEnvFileNames, getEnvRunList, getEnvironment, getRunCommand, reportUrl } from '../lib/api';
+import { getEnvFile, getEnvFileNames, getEnvRunList, getEnvironment, getRunCommand, getRunSettings, reportUrl, type RunCommandInfo } from '../lib/api';
+import { DEFAULT_RUN_SETTINGS, RUN_OPTIONS, type RunOptionValues, type RunSettings } from '../../shared/run-settings';
+import { OptionInput, fromConfig, fromText, toText } from './RunOptions';
 import { useControl } from '../lib/control';
 import { cn } from '../lib/format';
 import type { Settings } from '../lib/hooks';
-import { Button, Dialog, Input, Segmented, Select } from './ui';
+import { Button, Dialog, Input, Select } from './ui';
 
 const FAILING = new Set(['failed', 'timedOut', 'interrupted']);
 
@@ -276,7 +278,6 @@ const PLATFORMS = ['dev', 'test', 'uat'];
 /** The .env file choice meaning "the variables picked on the Environment page" (not a file name: those start with a dot). */
 const PICKED = '@picked';
 
-const SLOW_MO_OPTIONS = [0, 100, 250, 500, 1000, 2000];
 
 /* ---------- the last run's choices, per project (this browser only) ---------- */
 
@@ -336,10 +337,9 @@ export function RunDialog({
   const [tags, setTags] = useState<string[]>([]);
   const [files, setFiles] = useState<string[]>([]);
   const [grep, setGrep] = useState('');
-  const [workers, setWorkers] = useState('');
-  const [retries, setRetries] = useState('');
-  const [headed, setHeaded] = useState(false);
-  const [slowMo, setSlowMo] = useState(0);
+  // Option overrides for this run, as field text ('' inherits from Run settings or the config).
+  const [optTexts, setOptTexts] = useState<Record<string, string>>({});
+  const [runSettings, setRunSettings] = useState<RunSettings>(DEFAULT_RUN_SETTINGS);
   const [environment, setEnvironment] = useState('');
   const [current, setCurrent] = useState<EnvironmentInfo | null>(null);
   const [dryRun, setDryRun] = useState(false);
@@ -361,10 +361,15 @@ export function RunDialog({
     setTags(r?.tags ?? []);
     setFiles(r?.files ?? []);
     setGrep(r?.grep ?? '');
-    setWorkers(r?.workers ? String(r.workers) : '');
-    setRetries(r?.retries !== undefined ? String(r.retries) : '');
-    setHeaded(r?.headed ?? false);
-    setSlowMo(r?.slowMo ?? 0);
+    // Options, or the fields of their own that earlier versions of the dialog sent.
+    const legacy: RunOptionValues = {
+      ...(r?.workers !== undefined && { workers: r.workers }),
+      ...(r?.retries !== undefined && { retries: r.retries }),
+      ...(r?.headed && { headed: true }),
+      ...(r?.slowMo && { slowMo: r.slowMo }),
+    };
+    const opts = { ...legacy, ...r?.options };
+    setOptTexts(Object.fromEntries(Object.entries(opts).map(([k, v]) => [k, toText(v)])));
     setDryRun(r?.dryRun ?? false);
     setEnvironment(r?.environment ?? '');
     // A repeated or remembered run keeps its choice; otherwise the Environment page's picks (as before).
@@ -384,6 +389,10 @@ export function RunDialog({
     getEnvFileNames()
       .then((names) => alive && setEnvFileNames(names))
       .catch(() => alive && setEnvFileNames([]));
+    // Defaults and the options shown come from the Run settings page.
+    getRunSettings()
+      .then((rs) => alive && setRunSettings(rs))
+      .catch(() => alive && setRunSettings(DEFAULT_RUN_SETTINGS));
     getEnvironment()
       .then((info) => {
         if (!alive) return;
@@ -419,42 +428,64 @@ export function RunDialog({
     };
   }, [open, base, envFile, generation]);
 
+  // What the dialog shows (Run settings page); a hidden part keeps its default, as Start all does.
+  const shown = useMemo(() => new Set(runSettings.visible), [runSettings]);
+  const vProjects = shown.has('projects') ? projects : [];
+  const vTags = shown.has('tags') ? tags : [];
+  const vFiles = shown.has('files') ? files : [];
+  const vGrep = shown.has('grep') ? grep : '';
+
   const matching = useMemo(() => {
     if (!d) return 0;
     let re: RegExp | null = null;
     try {
-      re = grep ? new RegExp(grep) : null;
+      re = vGrep ? new RegExp(vGrep) : null;
     } catch {
       return -1;
     }
     return d.tests.filter(
       (t) =>
-        (!projects.length || projects.includes(t.project)) &&
-        (!files.length || files.includes(t.file)) &&
-        (!tags.length || t.tags.some((g) => tags.includes(g))) &&
+        (!vProjects.length || vProjects.includes(t.project)) &&
+        (!vFiles.length || vFiles.includes(t.file)) &&
+        (!vTags.length || t.tags.some((g) => vTags.includes(g))) &&
         (!re || re.test([...t.suitePath, t.title, ...t.tags].join(' '))),
     ).length;
-  }, [d, projects, files, tags, grep]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [d, vProjects.join('\0'), vFiles.join('\0'), vTags.join('\0'), vGrep]);
 
   if (!d) return null;
   const envTrimmed = environment.trim();
   const envInvalid = envTrimmed !== '' && !ENVIRONMENT_NAME.test(envTrimmed);
   // Sent only when it differs from what the run would get anyway.
   const envOverride = envTrimmed && envTrimmed !== (current?.value ?? '') ? envTrimmed : '';
+  const showEnv = shown.has('environment');
+  const showData = shown.has('testData');
+  const vDryRun = shown.has('dryRun') && dryRun;
+  // Options shown in the dialog: a typed value overrides the Run settings default (or the config) for this run.
+  const shownOptions = RUN_OPTIONS.filter((o) => shown.has(o.key));
+  const optErrors: Record<string, string> = {};
+  const overrides: RunOptionValues = {};
+  for (const o of shownOptions) {
+    const r = fromText(o.key, optTexts[o.key] ?? '');
+    if (r.error) optErrors[o.key] = r.error;
+    else if (r.value !== undefined) overrides[o.key] = r.value;
+  }
+  const inherited = (key: string) => {
+    const o = RUN_OPTIONS.find((x) => x.key === key)!;
+    const v = runSettings.values[key];
+    return v !== undefined ? { value: v, source: 'Run settings' } : fromConfig(o, d.config);
+  };
   const request: RunRequest = {
-    ...(projects.length && { projects }),
-    ...(tags.length && { tags }),
-    ...(files.length && { files }),
-    ...(grep && { grep }),
-    ...(workers && { workers: Number(workers) }),
-    ...(retries !== '' && { retries: Number(retries) }),
-    ...(headed && { headed }),
-    ...(slowMo > 0 && { slowMo }),
-    ...(dryRun && { dryRun }),
-    ...(envOverride && { environment: envOverride }),
-    ...(fileVars?.length && { fileEnv: fileVars }),
-    ...(envFile && envFile !== PICKED && { envFile }),
-    ...(testData.length && { testData: testData.map(({ key, value, enabled }) => ({ key, value, enabled })) }),
+    ...(vProjects.length && { projects: vProjects }),
+    ...(vTags.length && { tags: vTags }),
+    ...(vFiles.length && { files: vFiles }),
+    ...(vGrep && { grep: vGrep }),
+    ...(Object.keys(overrides).length && { options: overrides }),
+    ...(vDryRun && { dryRun: true }),
+    ...(showEnv && envOverride && { environment: envOverride }),
+    ...(showEnv && fileVars?.length && { fileEnv: fileVars }),
+    ...(showEnv && envFile && envFile !== PICKED && { envFile }),
+    ...(showData && testData.length && { testData: testData.map(({ key, value, enabled }) => ({ key, value, enabled })) }),
   };
   const envOf = (file: string) => {
     const name = /^\.env\.(.+)$/.exec(file)?.[1];
@@ -480,7 +511,7 @@ export function RunDialog({
     setGeneration((g) => g + 1);
   };
 
-  const invalid = matching <= 0 || envInvalid || dataEdit !== null;
+  const invalid = matching <= 0 || (showEnv && envInvalid) || (showData && dataEdit !== null) || Object.keys(optErrors).length > 0;
   const dataOn = testData.filter((r) => r.enabled).length;
   const ticked = fileVars?.filter((v) => v.include).length ?? 0;
   const envSummary = [
@@ -527,7 +558,7 @@ export function RunDialog({
               }
             }}
           >
-            <Play size={14} /> {dryRun ? 'Dry run' : 'Run'} {matching > 0 ? matching : ''} tests
+            <Play size={14} /> {vDryRun ? 'Dry run' : 'Run'} {matching > 0 ? matching : ''} tests
           </Button>
         </>
       }
@@ -543,21 +574,29 @@ export function RunDialog({
           </div>
         )}
 
+        {['projects', 'tags', 'files', 'grep'].some((k) => shown.has(k)) && (
         <Section title="Tests">
-          <Checks
-            label="Projects"
-            options={d.projects.map((p) => ({ value: p.name, label: p.name, hint: p.browser }))}
-            value={projects}
-            onChange={setProjects}
-          />
-          {d.tags.length > 0 && <Checks label="Tags" options={d.tags.map((t) => ({ value: t, label: t }))} value={tags} onChange={setTags} />}
-          <Checks
-            label="Files"
-            searchable
-            options={d.files.map((f) => ({ value: f, label: f.split('/').pop() ?? f, hint: f }))}
-            value={files}
-            onChange={setFiles}
-          />
+          {shown.has('projects') && (
+            <Checks
+              label="Projects"
+              options={d.projects.map((p) => ({ value: p.name, label: p.name, hint: p.browser }))}
+              value={projects}
+              onChange={setProjects}
+            />
+          )}
+          {shown.has('tags') && d.tags.length > 0 && (
+            <Checks label="Tags" options={d.tags.map((t) => ({ value: t, label: t }))} value={tags} onChange={setTags} />
+          )}
+          {shown.has('files') && (
+            <Checks
+              label="Files"
+              searchable
+              options={d.files.map((f) => ({ value: f, label: f.split('/').pop() ?? f, hint: f }))}
+              value={files}
+              onChange={setFiles}
+            />
+          )}
+          {shown.has('grep') && (
           <label className="block">
             <span className={label}>Title filter</span>
             <Input
@@ -569,81 +608,62 @@ export function RunDialog({
               className={cn('w-full', matching < 0 && 'border-[color:var(--st-failed)]')}
             />
           </label>
+          )}
         </Section>
+        )}
 
-        <Section title="Options">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <label>
-              <span className={label}>Workers</span>
-              <Input
-                type="number"
-                min={1}
-                max={64}
-                value={workers}
-                onChange={(e) => setWorkers(e.target.value)}
-                placeholder={`${d.config.workers} (config)`}
-                className="w-full"
-              />
-            </label>
-            <label>
-              <span className={label}>Retries</span>
-              <Input
-                type="number"
-                min={0}
-                max={10}
-                value={retries}
-                onChange={(e) => setRetries(e.target.value)}
-                placeholder={`${d.config.projects[0]?.retries ?? 0} (config)`}
-                className="w-full"
-              />
-            </label>
-            <label>
-              <span className={label}>Slow motion</span>
-              <Select
-                label="Slow motion"
-                value={String(slowMo)}
-                onChange={(v) => setSlowMo(Number(v))}
-                options={[
-                  ...SLOW_MO_OPTIONS.map((ms) => ({ value: String(ms), label: ms ? `${ms} ms` : 'Off (config)' })),
-                  ...(SLOW_MO_OPTIONS.includes(slowMo) ? [] : [{ value: String(slowMo), label: `${slowMo} ms` }]),
-                ]}
-                className="w-full"
-              />
-            </label>
-            <div>
-              <span className={label}>Browser</span>
-              <Segmented<'headless' | 'headed'>
-                label="Browser window"
-                value={headed ? 'headed' : 'headless'}
-                onChange={(v) => setHeaded(v === 'headed')}
-                options={[
-                  { value: 'headless', label: 'Headless' },
-                  { value: 'headed', label: 'Headed' },
-                ]}
-              />
-            </div>
-          </div>
-          <label className="flex items-start gap-2.5 text-sm">
-            <input
-              type="checkbox"
-              checked={dryRun}
-              onChange={(e) => setDryRun(e.target.checked)}
-              className="mt-0.5 size-4 accent-[var(--accent)]"
-            />
-            <span>
-              <span className="font-medium text-ink">Dry run</span>
-              <span className="block text-xs text-ink-2">
-                List the matching tests without running them (<code className="font-mono">--list</code>): no browser opens, every test
-                shows as Not run.
-              </span>
-            </span>
-          </label>
-          <p className="text-xs text-ink-2">
-            Empty fields use the config. Slow motion pauses this long before each browser action
-            {headed ? '' : ' (most useful with Headed)'}. Stop waits {settings.stopGraceSeconds} s before killing the runner.
-          </p>
-        </Section>
+        {(shownOptions.length > 0 || shown.has('dryRun')) && (
+          <Section title="Options">
+            {shownOptions.length > 0 && (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {shownOptions.map((o) => (
+                  <label key={o.key} className="block min-w-0" title={o.help}>
+                    <span className={cn(label, 'truncate')}>{o.label}</span>
+                    <OptionInput
+                      option={o}
+                      text={optTexts[o.key] ?? ''}
+                      onChange={(t) => setOptTexts((cur) => ({ ...cur, [o.key]: t }))}
+                      inherited={inherited(o.key)}
+                      error={optErrors[o.key]}
+                    />
+                    {optErrors[o.key] && (
+                      <span className="mt-1 block text-xs" style={{ color: 'var(--st-failed)' }}>
+                        {optErrors[o.key]}
+                      </span>
+                    )}
+                  </label>
+                ))}
+              </div>
+            )}
+            {shown.has('dryRun') && (
+              <label className="flex items-start gap-2.5 text-sm">
+                <input
+                  type="checkbox"
+                  checked={dryRun}
+                  onChange={(e) => setDryRun(e.target.checked)}
+                  className="mt-0.5 size-4 accent-[var(--accent)]"
+                />
+                <span>
+                  <span className="font-medium text-ink">Dry run</span>
+                  <span className="block text-xs text-ink-2">
+                    List the matching tests without running them (<code className="font-mono">--list</code>): no browser opens, every
+                    test shows as Not run.
+                  </span>
+                </span>
+              </label>
+            )}
+            <p className="text-xs text-ink-2">
+              Empty fields use the{' '}
+              <a href="#/runsettings" onClick={onClose} className="text-accent-ink hover:underline">
+                Run settings
+              </a>{' '}
+              default, or the config. Choose there which options this dialog shows. Stop waits {settings.stopGraceSeconds} s before
+              killing the runner.
+            </p>
+          </Section>
+        )}
 
+        {showEnv && (
         <Fold title="Environment" summary={envSummary} defaultOpen={!!envFile && envFile !== PICKED}>
           {(envFileNames.length > 0 || (envFile && envFile !== PICKED)) && (
             <label className="block">
@@ -677,7 +697,9 @@ export function RunDialog({
           )}
           <AppPlatform value={envTrimmed} onChange={setEnvironment} current={current} override={envOverride} />
         </Fold>
+        )}
 
+        {showData && (
         <Fold
           title="Test data"
           summary={testData.length ? `${dataOn} of ${testData.length} on` : 'none'}
@@ -685,11 +707,13 @@ export function RunDialog({
         >
           <TestData rows={testData} setRows={setTestData} edit={dataEdit} setEdit={setDataEdit} />
         </Fold>
+        )}
 
-        <Fold title="Command" summary="the same run from a terminal">
-          <RunCommand request={request} ready={fileVars !== null && !invalid} />
-          {slowMo > 0 && <p className="text-xs text-ink-2">Slow motion applies to runs started here; the terminal command runs at the config's speed.</p>}
-        </Fold>
+        {shown.has('command') && (
+          <Fold title="Command" summary="the same run from a terminal">
+            <RunCommand request={request} ready={(!showEnv || fileVars !== null) && !invalid} />
+          </Fold>
+        )}
       </div>
     </Dialog>
   );
@@ -698,7 +722,7 @@ export function RunDialog({
 /** The terminal command for the current choices, with a Copy button. */
 function RunCommand({ request, ready }: { request: RunRequest; ready: boolean }) {
   const key = JSON.stringify(request);
-  const [cmd, setCmd] = useState<{ command: string; secrets: number } | null>(null);
+  const [cmd, setCmd] = useState<RunCommandInfo | null>(null);
   const [error, setError] = useState<string>();
   const [copied, setCopied] = useState<'ok' | 'failed' | null>(null);
 
@@ -752,6 +776,11 @@ function RunCommand({ request, ready }: { request: RunRequest; ready: boolean })
       <pre className="max-h-32 overflow-auto rounded-md border border-line bg-surface-2 px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap text-ink">
         {!ready ? 'Fix the choices above to see the command.' : error ? error : (cmd?.command ?? '…')}
       </pre>
+      {ready && !error && cmd && cmd.dashboardOnly.length > 0 && (
+        <p className="mt-1 text-xs text-ink-2">
+          Runs from the dashboard only (a terminal run does not get them): {cmd.dashboardOnly.join(' · ')}.
+        </p>
+      )}
       {ready && !error && cmd && cmd.secrets > 0 && (
         <p className="mt-1 text-xs text-ink-2">
           {cmd.secrets} value{cmd.secrets === 1 ? ' is' : 's are'} masked here; Copy includes {cmd.secrets === 1 ? 'it' : 'them'}.

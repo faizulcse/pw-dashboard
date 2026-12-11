@@ -28,6 +28,7 @@ config, and runs on your computer only (`http://127.0.0.1:4500`).
   - [Browser sessions](#browser-sessions)
   - [Environment variables](#environment-variables)
   - [Test data](#test-data)
+  - [Run settings](#run-settings)
   - [Go-live sign-off](#go-live-sign-off)
   - [Project setup](#project-setup)
   - [Projects from GitHub](#projects-from-github)
@@ -105,6 +106,7 @@ background. If one is already running on the port, `start` just opens it.
 | **Execution History** | Every run, filtered by environment, project, tag, status and date; trends; compare two runs                             |
 | **Sign-off report**   | Every run with its sign-off, and the project's sign-off defaults                                                        |
 | **Configuration**     | The configuration the run used                                                                                          |
+| **Run settings**      | [Defaults](#run-settings) for runs from the dashboard, and which options the Run tests dialog shows                     |
 | **Environment**       | The project's `.env` files                                                                                              |
 | **Project setup**     | Change the project, install dependencies and browsers, create or clone a project                                        |
 | **Settings**          | Theme, replay, the recorded-run banner, the stop grace period                                                           |
@@ -123,13 +125,16 @@ Every page works in light and dark.
   | Section         | Choices                                                                                                                 |
   | --------------- | ----------------------------------------------------------------------------------------------------------------------- |
   | **Tests**       | Projects, tags and files (searchable, with counts and **Clear**), a title filter (regular expression)                   |
-  | **Options**     | Workers, retries, **slow motion** (100 ms – 2 s before each browser action), **Headless / Headed**, **Dry run**         |
+  | **Options**     | The Playwright options chosen on [Run settings](#run-settings) (by default workers, retries, slow motion, browser window) and **Dry run** |
   | **Environment** | A [`.env` file](#environment-variables) for the run, its variables, and the **Run app platform** (dev, test, uat)       |
   | **Test data**   | [Key / value rows](#test-data) the tests read from `TEST_DATA`: add, edit, delete, tick or untick                       |
   | **Command**     | The same run as a terminal command (`npx playwright test …`) with **Copy**                                              |
 
-  Empty fields use the config. The footer shows how many tests match. The
-  Environment, Test data and Command sections fold away and show a one-line summary.
+  An empty option uses the Run settings default, or else the config; the field
+  shows which (e.g. `2 (Run settings)`, `on-first-retry (config)`). The footer
+  shows how many tests match. The Environment, Test data and Command sections
+  fold away and show a one-line summary. Run settings chooses which parts the
+  dialog shows; a hidden part keeps its default.
 
 - **The dialog remembers your last run** for each project (in this browser):
   projects, tags, files, options, the `.env` file, the platform and the test
@@ -140,8 +145,11 @@ Every page works in light and dark.
 - **Run app platform** sets `ENVIRONMENT` and `TEST_ENV` for the run: dev,
   test or uat, or the project's current value (marked current). Choosing a
   `.env.<name>` file selects `<name>`.
-- **Slow motion** applies to runs started from the dashboard; it is set on every
-  project's `launchOptions.slowMo`, over what the config sets.
+- **Slow motion** and the other options without a CLI flag (browser options,
+  action / navigation timeouts, screenshot, video, fully parallel, forbid only,
+  ignore snapshots) apply to runs started from the dashboard only: the run's
+  temporary wrapper config sets them on the config and every project. The
+  Command section lists them under the terminal command.
 - One run at a time. Only runs started from the dashboard are seen live:
   `npx playwright test` in a terminal does not report to it.
 - **Stop** works like Ctrl+C: Playwright stops scheduling, ends running tests
@@ -230,6 +238,25 @@ record keeps the rows, the dialog remembers them (ticked or not) for the next
 run and the **Command** section shows them. Put passwords in
 [environment variables](#environment-variables) instead. `TEST_DATA` cannot
 be set as an environment variable in the dialog.
+
+### Run settings
+
+The **Run settings** page lists the Playwright options a run can change, in
+groups (Execution, Browser, Timeouts, Artifacts, Snapshots). Each row shows:
+
+- **Playwright config**: the project's value (the first project's, for
+  per-project options), or *Playwright default* when the config sets none;
+- **Default for dashboard runs**: empty uses the config; a value applies to
+  every run from the dashboard (Start all, Run failed, Run selected and the
+  Run tests dialog);
+- **Run dialog**: **Shown** puts the option in the Run tests dialog, filled
+  with that default, to change it for one run.
+
+**Run dialog sections** shows or hides the rest of the dialog: projects, tags,
+files, title filter, dry run, environment, test data and the command. **Save**
+keeps the settings for the project (in the data folder); **Reset to config**
+clears every default and shows the usual dialog. A stored run keeps the
+options it used, defaults included.
 
 ### Go-live sign-off
 

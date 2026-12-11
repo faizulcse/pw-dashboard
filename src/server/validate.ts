@@ -19,12 +19,15 @@ import {
   type RunRequest,
 } from '../shared/api';
 import { ENV, type TestDescriptor } from '../shared/events';
+import { OptionError, applyOptions, checkOptions, type RunOptionValues } from '../shared/run-settings';
 
 export class RequestError extends Error {}
 
 /** The run's slow motion in ms, for the wrapper config (PW_DASHBOARD_* names cannot be set by users). */
 export const SLOW_MO_ENV = 'PW_DASHBOARD_SLOW_MO';
 export const DRY_RUN_ENV = ENV.dryRun;
+/** Config and `use` overrides for the wrapper config, as JSON. */
+export const OVERRIDES_ENV = ENV.overrides;
 
 export interface ValidatedRun {
   /** Arguments after `test -c <wrapper>`. */
@@ -65,6 +68,7 @@ const KNOWN = new Set([
   'retries',
   'headed',
   'slowMo',
+  'options',
   'dryRun',
   'environment',
   'env',
@@ -74,11 +78,13 @@ const KNOWN = new Set([
 
 /**
  * @param failedTests resolves `failedFrom` to the failing tests of that run
+ * @param defaults the project's Run settings values: the request's options win over them
  */
 export function validateRunRequest(
   body: unknown,
   discovery: Discovery,
   failedTests: (runId: string) => string[] | null,
+  defaults: RunOptionValues = {},
 ): ValidatedRun {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new RequestError('expected a JSON object');
   const raw = body as Record<string, unknown>;
@@ -128,11 +134,21 @@ export function validateRunRequest(
     selected.push(t);
   }
 
-  const workers = int(raw.workers, 'workers', 1, 64);
-  const retries = int(raw.retries, 'retries', 0, 10);
   const graceSeconds = int(raw.stopGraceSeconds, 'stopGraceSeconds', 1, 120) ?? 10;
-  if (raw.headed !== undefined && typeof raw.headed !== 'boolean') throw new RequestError('headed must be true or false');
-  const slowMo = int(raw.slowMo, 'slowMo', 0, 5000);
+  // Options: the Run settings defaults, then the request's (workers, retries, headed and slowMo
+  // may still come as fields of their own, as from earlier versions of the dialog).
+  let options: RunOptionValues;
+  try {
+    const legacy = Object.fromEntries(
+      (['workers', 'retries', 'headed', 'slowMo'] as const).filter((k) => raw[k] !== undefined && raw[k] !== null).map((k) => [k, raw[k]]),
+    );
+    options = { ...defaults, ...checkOptions(legacy), ...checkOptions(raw.options) };
+  } catch (e) {
+    if (e instanceof OptionError) throw new RequestError(e.message);
+    throw e;
+  }
+  const applied = applyOptions(options);
+  const slowMo = applied.slowMo;
 
   let environment: string | undefined;
   if (raw.environment !== undefined && raw.environment !== '') {
@@ -153,9 +169,7 @@ export function validateRunRequest(
   const tagPattern = tags.length ? `(${tags.map(escapeRegex).join('|')})(?![\\w-])` : undefined;
   const pattern = tagPattern && grep ? `^(?=.*${tagPattern})(?=.*(?:${grep}))` : (tagPattern ?? grep);
   if (pattern) args.push(`--grep=${pattern}`);
-  if (workers !== undefined) args.push(`--workers=${workers}`);
-  if (retries !== undefined) args.push(`--retries=${retries}`);
-  if (raw.headed === true) args.push('--headed');
+  args.push(...applied.args);
   if (raw.dryRun !== undefined && typeof raw.dryRun !== 'boolean') throw new RequestError('dryRun must be true or false');
   if (raw.dryRun === true) args.push('--list');
 
@@ -202,6 +216,10 @@ export function validateRunRequest(
   if (enabledData.length) env[TEST_DATA_ENV] = JSON.stringify(Object.fromEntries(enabledData.map((r) => [r.key, r.value])));
   // Read by the run's wrapper config (it sets launchOptions.slowMo in every project).
   if (slowMo) env[SLOW_MO_ENV] = String(slowMo);
+  // Read by the wrapper config: options with no CLI flag.
+  if (Object.keys(applied.config).length || Object.keys(applied.use).length) {
+    env[OVERRIDES_ENV] = JSON.stringify({ config: applied.config, use: applied.use });
+  }
   // Read by the reporter, so the run is shown as a dry run.
   if (raw.dryRun === true) env[DRY_RUN_ENV] = '1';
   if (environment) {
@@ -216,10 +234,8 @@ export function validateRunRequest(
     ...(grep && { grep }),
     ...(testIds.length && { testIds }),
     ...(typeof raw.failedFrom === 'string' && { failedFrom: raw.failedFrom }),
-    ...(workers !== undefined && { workers }),
-    ...(retries !== undefined && { retries }),
-    ...(raw.headed === true && { headed: true }),
-    ...(slowMo && { slowMo }),
+    // The options the run used, Run settings defaults included, so a repeat runs the same way.
+    ...(Object.keys(options).length && { options }),
     ...(raw.dryRun === true && { dryRun: true }),
     ...(environment && { environment }),
     ...(Object.keys(extra).length && { envKeys: Object.keys(extra) }),
