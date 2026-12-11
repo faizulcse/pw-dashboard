@@ -4,6 +4,13 @@
 
 ### Added
 
+- **Explorer Project** has **Run configs** (formerly the Run settings
+  page), **Playwright config** (the projects of the former Configuration
+  page) and **Run details** (its run and metadata cards) tabs, before
+  Terminal, each config tab with a run dropdown. **Phone OTP** is listed
+  under Explorer Project in the sidebar, without the run header. Run settings and
+  Configuration left the sidebar (#/runsettings and #/config still open
+  them).
 - **Environment**: choose the folder of the `.env` files (inside the
   project's repository; folders with `.env` files are suggested), and
   create or delete `.env.<name>` files.

@@ -80,7 +80,8 @@ function ShowToggle({ on, onChange, label }: { on: boolean; onChange: (on: boole
   );
 }
 
-export function RunSettingsPage() {
+/** embedded: a tab of Explorer Project, below its tab bar (the save bar does not reach into the page's padding). */
+export function RunSettingsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const control = useControl();
   const discovery = control.discovery;
   const config = discovery?.config;
@@ -288,7 +289,12 @@ export function RunSettingsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="sticky -top-5 z-10 -mx-5 -mt-5 border-b border-line bg-page/95 px-5 py-3 backdrop-blur">
+      <div
+        className={cn(
+          'sticky -top-5 z-10 border-b border-line bg-page/95 backdrop-blur',
+          embedded ? 'py-2' : '-mx-5 -mt-5 px-5 py-3',
+        )}
+      >
         <div className="flex max-w-5xl flex-wrap items-center gap-2">
           <div className="mr-auto flex min-w-0 flex-wrap items-center gap-1.5" role="tablist" aria-label="Run configs">
             {list.configs.map((c) => (

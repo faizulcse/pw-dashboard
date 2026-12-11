@@ -28,7 +28,7 @@ config, and runs on your computer only (`http://127.0.0.1:4500`).
   - [Browser sessions](#browser-sessions)
   - [Environment variables](#environment-variables)
   - [Test data](#test-data)
-  - [Run settings](#run-settings)
+  - [Run configs](#run-settings)
   - [Phone OTP](#phone-otp)
   - [Terminal](#terminal)
   - [Go-live sign-off](#go-live-sign-off)
@@ -107,11 +107,9 @@ background. If one is already running on the port, `start` just opens it.
 | **Failure Analysis**  | Top failure reasons, and the tests that were flaky (failed first, passed on retry)                                      |
 | **Execution History** | Every run, filtered by environment, project, tag, status and date; trends; compare two runs                             |
 | **Sign-off report**   | Every run with its sign-off, and the project's sign-off defaults                                                        |
-| **Configuration**     | The configuration the run used                                                                                          |
-| **Run settings**      | [Defaults](#run-settings) for runs from the dashboard, and which options the Run tests dialog shows                     |
-| **Phone OTP**         | Read [SMS one-time codes](#phone-otp) from an Android phone on USB in tests                                             |
 | **Import Project**    | Change the project, create or clone a project                                                                           |
-| **Explorer Project**  | Tabs: [files](#explorer-project), [Setup](#import-project), [Environment](#environment-variables), [Terminal](#terminal)|
+| **Explorer Project**  | Tabs: [files](#explorer-project), Setup, Environment, Run configs, Playwright config, Run details, Terminal             |
+| **Phone OTP**         | Under Explorer Project: read [SMS one-time codes](#phone-otp) from an Android phone on USB in tests                     |
 | **Settings**          | Theme, replay, the recorded-run banner, the stop grace period                                                           |
 | **About**             | pw-dashboard's version and links, the server (address, process, Node.js, data and install folders) and the open project |
 
@@ -128,15 +126,15 @@ Every page works in light and dark.
   | Section         | Choices                                                                                                                 |
   | --------------- | ----------------------------------------------------------------------------------------------------------------------- |
   | **Tests**       | Projects, tags and files (searchable, with counts and **Clear**), a title filter (regular expression)                   |
-  | **Options**     | The Playwright options chosen on [Run settings](#run-settings) (by default workers, retries, slow motion, browser window) and **Dry run** |
+  | **Options**     | The Playwright options chosen in [Run configs](#run-settings) (by default workers, retries, slow motion, browser window) and **Dry run** |
   | **Environment** | A [`.env` file](#environment-variables) for the run, its variables, and the **Run app platform** (dev, test, uat)       |
   | **Test data**   | [Key / value rows](#test-data) the tests read from `TEST_DATA`: add, edit, delete, tick or untick                       |
   | **Command**     | The same run as a terminal command (`npx playwright test …`) with **Copy**                                              |
 
-  An empty option uses the Run settings default, or else the config; the field
-  shows which (e.g. `2 (Run settings)`, `on-first-retry (config)`). The footer
+  An empty option uses the run config's default, or else the config; the field
+  shows which (e.g. `2 (run config)`, `on-first-retry (config)`). The footer
   shows how many tests match. The Environment, Test data and Command sections
-  fold away and show a one-line summary. Run settings chooses which parts the
+  fold away and show a one-line summary. The run config chooses which parts the
   dialog shows; a hidden part keeps its default.
 
 - **The dialog remembers your last run** for each project (in this browser):
@@ -180,7 +178,7 @@ agent; without a preset it shows Desktop or Mobile and the viewport.
 
 ### Live view
 
-With **Run settings → Browser → Live view: On**, a running test in Chrome,
+With **Run configs → Browser → Live view: On**, a running test in Chrome,
 Edge or Chromium gets a **Watch** button on Live Execution. It opens, under
 the test's row, the page the test drives as it happens: clicks, typing and
 navigation, headed or headless, at the project's viewport (a Pixel 7 project
@@ -274,7 +272,13 @@ be set as an environment variable in the dialog.
 
 ### Run settings
 
-The **Run settings** page keeps **run configs**: named sets of defaults such
+Run configs are the **Run configs** tab of Explorer Project. Next to it,
+**Playwright config** shows the config's projects side by side, and **Run
+details** what a run used (Playwright and Node.js versions, workers,
+reporters, global setup, …) and the config's metadata; both have a run
+dropdown to pick the run.
+
+The **Run configs** tab keeps **run configs**: named sets of defaults such
 as `default`, `smoke`, `sanity`, `regression` and `parallel`. Each is a file,
 `<name>.json`, in the project's `run-configs` folder in the data folder. The
 first time, the page creates `default` (from the earlier settings, if any)
@@ -329,7 +333,7 @@ const otp = await receiveOtp(() => page.getByRole('button', { name: 'Send code' 
 await page.getByLabel('OTP').fill(otp);
 ```
 
-The **Phone OTP** page shows whether adb and the phone are ready and lets
+The **Phone OTP** page (in the sidebar, under Explorer Project) shows whether adb and the phone are ready and lets
 adb read the SMS inbox, and keeps the settings every dashboard run gets
 (as JSON in `PW_DASHBOARD_OTP`; the Command section includes it):
 
@@ -413,7 +417,7 @@ arguments, and its output stays in the terminal. **Stop** in the dashboard
 and Ctrl+C both stop it. It runs as usual, not shown in the dashboard, when
 a dashboard run is already going, outside the project, or with `--ui`,
 `--debug`, `--config` or `--reporter` (the line before the output says why).
-Run settings defaults do not apply to it; the Phone OTP settings do. The
+Run config defaults do not apply to it; the Phone OTP settings do. The
 sandbox lets the shell write the project's own folder in the dashboard's
 data folder, where the run keeps its results.
 
@@ -581,7 +585,7 @@ dashboard adds its reporter to them instead.)
   project folder only (paths and links leading outside are refused, `.git`
   is never opened); saving is a POST, so it gets the same host, origin and
   content-type checks as every other change.
-- [Live view](#live-view) is off unless turned on in Run settings. While a
+- [Live view](#live-view) is off unless turned on in a run config. While a
   run with it lasts, each Chromium-based browser listens on a random port of
   127.0.0.1, which other programs on the computer could reach. The
   dashboard's live view WebSocket checks host, origin and a per-server

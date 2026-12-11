@@ -507,7 +507,7 @@ export function RunDialog({
   const inherited = (key: string) => {
     const o = RUN_OPTIONS.find((x) => x.key === key)!;
     const v = runSettings.values[key];
-    return v !== undefined ? { value: v, source: 'Run settings' } : fromConfig(o, d.config);
+    return v !== undefined ? { value: v, source: 'run config' } : fromConfig(o, d.config);
   };
   const request: RunRequest = {
     ...(vProjects.length && { projects: vProjects }),
@@ -589,7 +589,7 @@ export function RunDialog({
               </>
             )}
           </span>
-          <Button variant="ghost" onClick={reset} title="Go back to the Run settings defaults and forget the last run's choices">
+          <Button variant="ghost" onClick={reset} title="Go back to the run config's defaults and forget the last run's choices">
             <RotateCcw size={14} /> Reset
           </Button>
           <Button onClick={onClose}>Cancel</Button>
@@ -634,11 +634,11 @@ export function RunDialog({
               className="w-full font-mono"
             />
             <span className="mt-1 block text-xs text-ink-2">
-              {runSettings.description ? `${runSettings.description} ` : ''}Choosing one fills the dialog with its defaults. Edit them on the{' '}
+              {runSettings.description ? `${runSettings.description} ` : ''}Choosing one fills the dialog with its defaults. Edit them in{' '}
               <a href="#/runsettings" onClick={onClose} className="text-accent-ink hover:underline">
-                Run settings
-              </a>{' '}
-              page.
+                Explorer Project → Run configs
+              </a>
+              .
             </span>
           </label>
         )}
@@ -724,7 +724,7 @@ export function RunDialog({
             <p className="text-xs text-ink-2">
               Fields start with the{' '}
               <a href="#/runsettings" onClick={onClose} className="text-accent-ink hover:underline">
-                Run settings
+                run config's
               </a>{' '}
               defaults; an empty field uses the default there, or the config. Choose there which options this dialog shows. Stop waits {settings.stopGraceSeconds} s before
               killing the runner.

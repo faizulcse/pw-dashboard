@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { environmentOf } from '../../shared/run-state';
 import { Badge, Card, CardHeader, KeyValues } from '../components/ui';
@@ -7,13 +8,18 @@ import type { PageProps } from './types';
 const yesNo = (v: boolean | undefined) => (v === undefined ? '–' : v ? 'Yes' : 'No');
 const ms = (v: number | undefined) => (v === undefined ? '–' : v === 0 ? 'none' : formatDuration(v));
 
-export function Config({ state }: PageProps) {
+/** Explorer Project → Run details: what one run used (versions, workers, reporters, …) and the config's metadata. */
+export function RunDetails({ state, runPicker }: PageProps & { runPicker?: ReactNode }) {
   const cfg = state.config;
   return (
     <div className="space-y-4">
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader title="Run configuration" subtitle={`As used by the run you are viewing · ${cfg.configFile ? cfg.configFile.split('/').pop() : ''}`} />
+          <CardHeader title="Run configuration" subtitle={
+              <span className="inline-flex flex-wrap items-center gap-1.5">
+                {cfg.configFile ? cfg.configFile.split('/').pop() : 'The config'} as used by run {runPicker ?? <code className="font-mono">{state.runId.replace(/^run-/, '')}</code>}
+              </span>
+            } />
           <div className="px-4 pb-4">
             <KeyValues
               items={[
@@ -50,9 +56,25 @@ export function Config({ state }: PageProps) {
           </div>
         </Card>
       </div>
+    </div>
+  );
+}
 
+/** Explorer Project → Playwright config: the config's projects, side by side. runPicker: a run dropdown in place of the run's id. */
+export function Config({ state, runPicker }: PageProps & { runPicker?: ReactNode }) {
+  const cfg = state.config;
+  return (
+    <div className="space-y-4">
       <Card className="overflow-hidden">
-        <CardHeader title="Projects" subtitle={`${cfg.projects.length} projects from the config`} />
+        <CardHeader
+          title="Projects"
+          subtitle={
+            <span className="inline-flex flex-wrap items-center gap-1.5">
+              {cfg.projects.length} project{cfg.projects.length === 1 ? '' : 's'} in {cfg.configFile ? cfg.configFile.split('/').pop() : 'the config'}, as used by run{' '}
+              {runPicker ?? <code className="font-mono">{state.runId.replace(/^run-/, '')}</code>}
+            </span>
+          }
+        />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px] text-sm">
             <thead className="border-y border-line bg-surface-2/60 text-left text-[11px] tracking-wide text-ink-2 uppercase">
