@@ -435,10 +435,11 @@ it (`npm install node-pty`).
 criteria and lets the QA tester decide **GO**, **GO WITH CONDITIONS** or
 **NO-GO**, then **Download PDF** or **Print**.
 
-The **Sign-off report** page lists every run with its result and sign-off
-(decision, tester, date), with Sign off… / Update…, PDF and Print per run. Set
-the tester, approver, product, release and other details, extra fields, the
-criteria and the report sections per project on that page. The PDF is made
+The **Sign-off report** page has two tabs. **Sign off a run**, which opens
+first, lists every run with its result and sign-off (decision, tester, date),
+with Sign off… / Update…, PDF and Print per run. **Sign-off settings** sets the
+tester, approver, product, release and other details, extra fields, the
+criteria and the report sections per project. The PDF is made
 with the project's own Playwright Chromium; when that is not installed, use
 Print → Save as PDF.
 

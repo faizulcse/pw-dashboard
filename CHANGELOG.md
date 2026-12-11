@@ -8,7 +8,9 @@
   page), **Playwright config** (the projects of the former Configuration
   page) and **Run details** (its run and metadata cards) tabs, before
   Terminal, each config tab with a run dropdown. **Phone OTP** is listed
-  under Explorer Project in the sidebar, without the run header. Run settings and
+  under Explorer Project in the sidebar, without the run header.
+- The **Sign-off report** page has two tabs: **Sign off a run** (the runs,
+  open by default) and **Sign-off settings** (the details and criteria). Run settings and
   Configuration left the sidebar (#/runsettings and #/config still open
   them).
 - **Environment**: choose the folder of the `.env` files (inside the

@@ -152,7 +152,7 @@ export function SignoffSettings() {
   return (
     <Card>
       <CardHeader
-        title="Sign-off report"
+        title="Sign-off settings"
         subtitle={`Details and go-live criteria for ${c.status?.project.name ?? 'this project'}. Every sign-off starts from these.`}
       />
       <form
