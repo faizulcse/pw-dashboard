@@ -33,7 +33,7 @@ export function CardHeader({
   );
 }
 
-type Variant = 'default' | 'outline' | 'ghost' | 'danger';
+type Variant = 'default' | 'accent' | 'outline' | 'ghost' | 'danger';
 
 export function Button({
   variant = 'outline',
@@ -50,6 +50,7 @@ export function Button({
         'disabled:cursor-not-allowed disabled:opacity-45',
         size === 'sm' ? 'h-7 px-2.5 text-xs' : 'h-9 px-3.5 text-sm',
         variant === 'default' && 'bg-ink text-surface hover:opacity-90',
+        variant === 'accent' && 'bg-accent text-white hover:opacity-90',
         variant === 'outline' && 'border border-line bg-surface text-ink hover:bg-surface-2',
         variant === 'ghost' && 'text-ink-2 hover:bg-surface-2 hover:text-ink',
         variant === 'danger' && 'bg-[var(--st-failed)] text-white hover:opacity-90',
