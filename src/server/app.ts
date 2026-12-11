@@ -35,6 +35,7 @@ import { RequestError, validateRunRequest } from './validate';
 import { OTP_ENV, OtpSettingsError, validateOtpSettings } from '../shared/otp';
 import { phoneStatus, smsMark, waitForSms } from '../otp';
 import { readOtpSettings, writeOtpSettings } from './otp';
+import { FileError, ProjectFiles } from './files';
 import type { LiveView } from './live-view';
 import type { Terminal } from './terminal';
 import { PdfError, readProfile, readRecord, renderPdf, writeProfile, writeRecord } from './signoff';
@@ -95,7 +96,10 @@ export function createApp(opts: AppOptions): express.Express {
     }
     next();
   });
-  app.use(express.json({ limit: '256kb' }));
+  // Explorer Project saves carry a whole file (up to 2 MB of text).
+  const bigJson = express.json({ limit: '3mb' });
+  const json = express.json({ limit: '256kb' });
+  app.use((req, res, next) => (req.path === '/api/files/save' ? bigJson : json)(req, res, next));
 
   // Before a project is chosen only these work; the dashboard shows the project picker.
   const withoutProject = new Set([
@@ -565,6 +569,34 @@ export function createApp(opts: AppOptions): express.Express {
   /* ---------- terminal: a sandboxed shell in the project (the WebSocket is in index.ts) ---------- */
 
   app.get('/api/terminal', (_req, res) => void res.json(opts.terminal.info()));
+  // ---------- Explorer Project: the project folder's files ----------
+  const files = new ProjectFiles(() => ws.project.dir);
+  const fileRoute =
+    (fn: (req: Request) => unknown) =>
+    (req: Request, res: Response): void => {
+      if (!ws.ready) return void res.status(409).json({ error: 'no project is open in the dashboard' });
+      try {
+        res.json(fn(req));
+      } catch (e) {
+        if (e instanceof FileError) return void res.status(e.status).json({ error: e.message });
+        const code = (e as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT') return void res.status(404).json({ error: 'not found' });
+        if (code === 'EACCES' || code === 'EPERM') return void res.status(403).json({ error: 'permission denied' });
+        res.status(500).json({ error: (e as Error).message });
+      }
+    };
+  app.get('/api/files', fileRoute((req) => ({ root: ws.project.dir, entries: files.list(String(req.query.path ?? '')) })));
+  app.get('/api/files/read', fileRoute((req) => files.read(String(req.query.path ?? ''))));
+  app.post(
+    '/api/files/save',
+    fileRoute((req) => {
+      const b = (req.body ?? {}) as { path?: unknown; content?: unknown; baseMtimeMs?: unknown; overwrite?: unknown };
+      if (typeof b.path !== 'string' || typeof b.content !== 'string') throw new FileError(400, 'path and content are required');
+      const base = typeof b.baseMtimeMs === 'number' ? b.baseMtimeMs : undefined;
+      return files.write(b.path, b.content, base, b.overwrite === true);
+    }),
+  );
+
   // The token for Live view's WebSocket (other sites cannot read it: no CORS headers).
   app.get('/api/live-view', (_req, res) => void res.json({ token: opts.liveView.token }));
   // `npx playwright test` typed in the Terminal page: the dashboard follows the run (see terminal-run).

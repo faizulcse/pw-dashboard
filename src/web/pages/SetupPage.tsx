@@ -3,7 +3,7 @@ import { ProjectSetup } from '../components/ProjectSetup';
 import { Card, CardHeader } from '../components/ui';
 import { useControl } from '../lib/control';
 
-/** Project setup: which project (local, GitHub, new), then its dependencies and browsers, with the commands. */
+/** Import Project: which project (local, GitHub, new), then its dependencies and browsers, with the commands. */
 export function SetupPage() {
   const c = useControl();
   return (

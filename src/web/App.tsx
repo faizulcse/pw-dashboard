@@ -21,19 +21,23 @@ import {
   Settings2,
   Smartphone,
   SquareTerminal,
+  FolderTree,
+  FolderInput,
   Sun,
   TriangleAlert,
   Variable,
   Wrench,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AboutInfo, Discovery, RunMeta, RunRequest } from '../shared/api';
 import type { PhoneStatus } from '../shared/otp';
 import { SignoffDialog } from './components/Signoff';
 import { RunSettingsPage } from './pages/RunSettingsPage';
 import { PhoneOtpPage } from './pages/PhoneOtpPage';
 import { TerminalPage } from './pages/TerminalPage';
+// Monaco is large: loaded when the page is first opened.
+const ProjectExplorerPage = lazy(() => import('./explorer/ProjectExplorerPage'));
 import { RunDialog, StopDialog } from './components/RunControls';
 import { TestDetail } from './components/TestDetail';
 import { Button, CopyButton, Dialog, Empty, PhaseBadge, Segmented, Select } from './components/ui';
@@ -78,9 +82,10 @@ const NAV: { id: PageId; label: string; icon: typeof Activity }[] = [
   { id: 'config', label: 'Configuration', icon: SlidersHorizontal },
   { id: 'runsettings', label: 'Run settings', icon: Settings2 },
   { id: 'phone', label: 'Phone OTP', icon: Smartphone },
+  { id: 'setup', label: 'Import Project', icon: FolderInput },
+  { id: 'code', label: 'Explorer Project', icon: FolderTree },
   { id: 'terminal', label: 'Terminal', icon: SquareTerminal },
   { id: 'environment', label: 'Environment', icon: Variable },
-  { id: 'setup', label: 'Project setup', icon: Wrench },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
   { id: 'about', label: 'About', icon: Info },
 ];
@@ -427,7 +432,7 @@ export function App() {
               <a
                 href="#/setup"
                 className="block truncate text-[11px] text-ink-2 hover:text-ink hover:underline"
-                title={`${server.status?.project.dir ?? ''}\nChange the project on the Project setup page`}
+                title={`${server.status?.project.dir ?? ''}\nChange the project on the Import Project page`}
               >
                 {server.status?.project.name ?? 'pw-dashboard'}
               </a>
@@ -641,6 +646,10 @@ export function App() {
               <PhoneOtpPage />
             ) : route.page === 'terminal' ? (
               <TerminalPage />
+            ) : route.page === 'code' ? (
+              <Suspense fallback={<Empty>Opening the editor…</Empty>}>
+                <ProjectExplorerPage />
+              </Suspense>
             ) : route.page === 'environment' ? (
               <Environment projectDir={server.status?.project.dir} />
             ) : route.page === 'setup' ? (
@@ -668,7 +677,7 @@ export function App() {
               <Empty>
                 No runs in this project yet. The configuration shows after its first run. To switch projects, use{' '}
                 <a href="#/setup" className="text-accent-ink hover:underline">
-                  Project setup
+                  Import Project
                 </a>
                 .
               </Empty>

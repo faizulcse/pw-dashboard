@@ -4,6 +4,11 @@
 
 ### Added
 
+- **Explorer Project** page: the project folder as a tree, and files opened
+  in tabs in Monaco (the editor of VS Code) to view, edit and save
+  (Cmd/Ctrl+S). It warns before closing unsaved files and when a file
+  changed on disk since it was opened. Reads and saves stay inside the
+  project folder. Monaco loads only when the page is opened.
 - **Live view**: with Run settings → Live view: On, a running test in
   Chrome, Edge or Chromium has a **Watch** button on Live Execution that
   shows the page it drives, live, under its row (watch-only; the browser

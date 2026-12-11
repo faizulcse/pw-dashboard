@@ -32,7 +32,7 @@ config, and runs on your computer only (`http://127.0.0.1:4500`).
   - [Phone OTP](#phone-otp)
   - [Terminal](#terminal)
   - [Go-live sign-off](#go-live-sign-off)
-  - [Project setup](#project-setup)
+  - [Import Project](#import-project)
   - [Projects from GitHub](#projects-from-github)
   - [The server](#the-server)
 - [Starting it with your tests](#starting-it-with-your-tests)
@@ -110,9 +110,10 @@ background. If one is already running on the port, `start` just opens it.
 | **Configuration**     | The configuration the run used                                                                                          |
 | **Run settings**      | [Defaults](#run-settings) for runs from the dashboard, and which options the Run tests dialog shows                     |
 | **Phone OTP**         | Read [SMS one-time codes](#phone-otp) from an Android phone on USB in tests                                             |
+| **Import Project**    | Change the project, install dependencies and browsers, create or clone a project                                        |
+| **Explorer Project**  | The project's [files](#explorer-project) in a tree, opened and edited in the editor of VS Code                          |
 | **Terminal**          | A [sandboxed shell](#terminal) in the project, e.g. for the `claude` CLI                                                |
 | **Environment**       | The project's `.env` files                                                                                              |
-| **Project setup**     | Change the project, install dependencies and browsers, create or clone a project                                        |
 | **Settings**          | Theme, replay, the recorded-run banner, the stop grace period                                                           |
 | **About**             | pw-dashboard's version and links, the server (address, process, Node.js, data and install folders) and the open project |
 
@@ -346,6 +347,25 @@ OTP** on the page tries the settings without a test.
   been opened in that browser.
 - iPhones cannot be read over USB.
 
+### Explorer Project
+
+**Explorer Project** shows the project folder as a tree on the left (`.git`
+is left out) and opens files in tabs on the right, in Monaco, the editor of
+VS Code: syntax colours, find and replace, multiple cursors, the minimap and
+TypeScript syntax checks (the project's packages are not loaded, so imports
+are not checked). Edit, then **Save** or Cmd/Ctrl+S. A dot marks unsaved
+files; closing one asks first, and so does closing the browser tab. Open
+files and unsaved edits stay while you visit other pages.
+
+If a file changed on disk after you opened it (another editor, a git
+checkout), Save says so and offers **Load the disk's version** or
+**Overwrite with mine**. Files that are not text, or larger than 2 MB, are
+not opened. Drag the line between the panels to resize the tree.
+
+Only files inside the project folder can be read or saved: paths, and
+symbolic links, that lead outside it are refused. Opening a `.env` file
+shows its values.
+
 ### Terminal
 
 The **Terminal** page is a zsh shell in the project folder, for example to
@@ -404,7 +424,7 @@ criteria and the report sections per project on that page. The PDF is made
 with the project's own Playwright Chromium; when that is not installed, use
 Print → Save as PDF.
 
-### Project setup
+### Import Project
 
 Every step shows the exact command and the folder it runs in, with **Copy**;
 run it from the dashboard (live output, **Cancel**) or paste it into a
@@ -433,7 +453,7 @@ terminal.
 
 ### Projects from GitHub
 
-On the Project setup page (and the first-start screen), **GitHub repository**
+On the Import Project page (and the first-start screen), **GitHub repository**
 clones a project instead of picking a folder:
 
 1. Public repositories need no login. For private ones, **Use GitHub CLI
@@ -539,6 +559,10 @@ dashboard adds its reporter to them instead.)
   values.
 - Only the browser kind, process id, start time and headless flag of browser
   sessions leave the server, never their command lines.
+- [Explorer Project](#explorer-project) reads and saves files inside the
+  project folder only (paths and links leading outside are refused, `.git`
+  is never opened); saving is a POST, so it gets the same host, origin and
+  content-type checks as every other change.
 - [Live view](#live-view) is off unless turned on in Run settings. While a
   run with it lasts, each Chromium-based browser listens on a random port of
   127.0.0.1, which other programs on the computer could reach. The

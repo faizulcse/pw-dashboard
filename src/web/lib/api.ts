@@ -394,3 +394,34 @@ export async function cancelSetupJob(id: string): Promise<void> {
 export async function getLiveViewToken(): Promise<string> {
   return (await json<{ token: string }>(await fetch('/api/live-view', { cache: 'no-store' }))).token;
 }
+
+/* ---------- Explorer Project ---------- */
+
+export interface FileEntry {
+  name: string;
+  path: string;
+  type: 'dir' | 'file';
+  size?: number;
+}
+
+export interface FileContent {
+  path: string;
+  content?: string;
+  unsupported?: 'binary' | 'too-large';
+  size: number;
+  mtimeMs: number;
+}
+
+/** A folder of the project (path relative to the project folder; '' is the folder itself). */
+export async function listFiles(path: string): Promise<{ root: string; entries: FileEntry[] }> {
+  return json<{ root: string; entries: FileEntry[] }>(await fetch(`/api/files?${new URLSearchParams({ path })}`, { cache: 'no-store' }));
+}
+
+export async function readFile(path: string): Promise<FileContent> {
+  return json<FileContent>(await fetch(`/api/files/read?${new URLSearchParams({ path })}`, { cache: 'no-store' }));
+}
+
+/** Saves a file. Refused with 409 when it changed on disk since baseMtimeMs, unless overwrite. */
+export async function saveFile(path: string, content: string, baseMtimeMs: number | undefined, overwrite = false): Promise<{ mtimeMs: number; size: number }> {
+  return json<{ mtimeMs: number; size: number }>(await post('/api/files/save', { path, content, baseMtimeMs, overwrite }));
+}
