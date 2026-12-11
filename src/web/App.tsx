@@ -8,6 +8,7 @@ import {
   History as HistoryIcon,
   Info,
   LayoutDashboard,
+  Loader2,
   ListChecks,
   Moon,
   Pause,
@@ -45,6 +46,7 @@ import {
   getRun,
   refreshDiscovery,
   restartServer,
+  getTerminalBusy,
   serverProcess,
   startRun,
   stopRun,
@@ -186,9 +188,22 @@ export function App() {
   const [stopServerOpen, setStopServerOpen] = useState(false);
   const [serverStopped, setServerStopped] = useState<{ startCommand: string; runKeepsGoing: boolean }>();
   const [restarting, setRestarting] = useState<{ oldPid: number; startCommand: string }>();
-  const restart = useCallback(async () => {
+  // A command running in the Terminal page, which restarting or stopping the server would end: asked first.
+  const [terminalGuard, setTerminalGuard] = useState<{ action: 'restart' | 'stop'; command: string }>();
+  const stopNow = async (force = false) => {
     try {
-      const r = await restartServer();
+      setServerStopped(await stopServer(force));
+    } catch (e) {
+      showError(e);
+    }
+  };
+  const restart = useCallback(async (force = false) => {
+    if (!force) {
+      const busy = await getTerminalBusy();
+      if (busy) return setTerminalGuard({ action: 'restart', command: busy.command });
+    }
+    try {
+      const r = await restartServer(force);
       setRestarting({ oldPid: r.pid, startCommand: r.startCommand });
     } catch (e) {
       // A server started before Restart existed cannot restart itself.
@@ -451,12 +466,14 @@ export function App() {
           </nav>
           <div className="space-y-1 border-t border-line p-4 text-[11px] text-ink-2" role="status">
             <div className="flex items-center gap-1.5">
-              <span
-                className={cn('size-2 rounded-full', server.connection !== 'open' && 'pulse')}
-                style={{
-                  background: server.connection === 'open' ? (busy ? 'var(--st-running)' : 'var(--st-passed)') : 'var(--st-flaky)',
-                }}
-              />
+              {server.connection === 'open' && busy ? (
+                <Loader2 size={12} className="shrink-0 animate-spin" style={{ color: 'var(--st-running)' }} aria-hidden />
+              ) : (
+                <span
+                  className={cn('size-2 rounded-full', server.connection !== 'open' && 'pulse')}
+                  style={{ background: server.connection === 'open' ? 'var(--st-passed)' : 'var(--st-flaky)' }}
+                />
+              )}
               {connectionLabel}
             </div>
             {server.status && <div>Playwright {server.status.project.playwrightVersion}</div>}
@@ -743,11 +760,9 @@ export function App() {
                 variant="danger"
                 onClick={async () => {
                   setStopServerOpen(false);
-                  try {
-                    setServerStopped(await stopServer());
-                  } catch (e) {
-                    showError(e);
-                  }
+                  const busy = await getTerminalBusy();
+                  if (busy) setTerminalGuard({ action: 'stop', command: busy.command });
+                  else void stopNow();
                 }}
               >
                 <Power size={14} /> Stop server
@@ -761,6 +776,36 @@ export function App() {
               The test run in progress keeps running; the dashboard picks it up again when you start the server.
             </p>
           )}
+        </Dialog>
+        <Dialog
+          open={!!terminalGuard}
+          onClose={() => setTerminalGuard(undefined)}
+          title="A command is running in the Terminal"
+          footer={
+            <>
+              <Button onClick={() => setTerminalGuard(undefined)}>Cancel</Button>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  const g = terminalGuard;
+                  setTerminalGuard(undefined);
+                  if (g?.action === 'restart') void restart(true);
+                  else void stopNow(true);
+                }}
+              >
+                {terminalGuard?.action === 'restart' ? <RotateCw size={14} /> : <Power size={14} />}
+                {terminalGuard?.action === 'restart' ? 'Restart anyway' : 'Stop anyway'}
+              </Button>
+            </>
+          }
+        >
+          <p>
+            <code className="font-mono text-sm break-all">{terminalGuard?.command}</code>
+          </p>
+          <p className="mt-2">
+            {terminalGuard?.action === 'restart' ? 'Restarting' : 'Stopping'} the server ends the Terminal's shell and this command with
+            it. Wait for it to finish, or stop it with Ctrl+C in the Terminal first.
+          </p>
         </Dialog>
         {serverStopped && <ServerStopped {...serverStopped} />}
         {restarting && <Restarting {...restarting} />}
