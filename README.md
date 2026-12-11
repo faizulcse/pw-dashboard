@@ -241,8 +241,24 @@ be set as an environment variable in the dialog.
 
 ### Run settings
 
-The **Run settings** page lists the Playwright options a run can change, in
-groups (Execution, Browser, Timeouts, Artifacts, Snapshots). Each row shows:
+The **Run settings** page keeps **run configs**: named sets of defaults such
+as `default`, `smoke`, `sanity`, `regression` and `parallel`. Each is a file,
+`<name>.json`, in the project's `run-configs` folder in the data folder. The
+first time, the page creates `default` (from the earlier settings, if any)
+and those four starters; change or delete them as you like.
+
+- The row of configs at the top picks the one to edit. **New config** adds an
+  empty one, **Save as copy** saves the page under a new name, **Rename** and
+  **Delete** change the file. A config with unsaved changes must be saved or
+  discarded before you switch.
+- **Use for runs** makes a config **active**: Start all, Run failed and Run
+  selected use its option defaults, and the Run tests dialog opens with it.
+  The dialog's **Run config** list switches to another config for one run;
+  the run records which one it used.
+
+For the config being edited, the page lists the Playwright options a run can
+change, in groups (Execution, Browser, Timeouts, Artifacts, Snapshots). Each
+row shows:
 
 - **Playwright config**: the project's value (the first project's, for
   per-project options), or *Playwright default* when the config sets none;

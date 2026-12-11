@@ -28,8 +28,8 @@ import {
   type TestDataRow,
 } from '../../shared/api';
 import type { RunState } from '../../shared/run-state';
-import { getEnvFile, getEnvFileNames, getEnvRunList, getEnvironment, getRunCommand, getRunSettings, reportUrl, type RunCommandInfo } from '../lib/api';
-import { DEFAULT_RUN_SETTINGS, RUN_OPTIONS, type DialogDefaults, type RunOptionValues, type RunSettings } from '../../shared/run-settings';
+import { getEnvFile, getEnvFileNames, getEnvRunList, getEnvironment, getRunCommand, getRunConfigs, reportUrl, type RunCommandInfo } from '../lib/api';
+import { DEFAULT_RUN_SETTINGS, RUN_OPTIONS, type DialogDefaults, type RunConfigList, type RunOptionValues, type RunSettings } from '../../shared/run-settings';
 import { OptionInput, fromConfig, fromText, toText } from './RunOptions';
 import { useControl } from '../lib/control';
 import { cn } from '../lib/format';
@@ -286,13 +286,11 @@ type SavedRun = Omit<RunRequest, 'env' | 'envKeys' | 'testIds' | 'failedFrom' | 
 
 const savedKey = (dir: string) => `pw-dashboard:last-run:${dir}`;
 
-/** The remembered last run, unless the Run settings were saved after it (then their defaults win). */
-function loadSaved(dir: string | undefined, d: Discovery, settingsSaved?: number): SavedRun | undefined {
+function loadSaved(dir: string | undefined, d: Discovery): SavedRun | undefined {
   if (!dir) return undefined;
   try {
     const raw = JSON.parse(localStorage.getItem(savedKey(dir)) ?? 'null') as SavedRun | null;
     if (!raw || typeof raw !== 'object') return undefined;
-    if (settingsSaved && !((raw.savedAt ?? 0) > settingsSaved)) return undefined;
     // Drop what the project no longer has (renamed files, removed projects or tags).
     const keep = (list: string[] | undefined, known: string[]) => list?.filter((x) => known.includes(x));
     return {
@@ -358,6 +356,9 @@ export function RunDialog({
   // Option overrides for this run, as field text ('' inherits from Run settings or the config).
   const [optTexts, setOptTexts] = useState<Record<string, string>>({});
   const [runSettings, setRunSettings] = useState<RunSettings>(DEFAULT_RUN_SETTINGS);
+  // The run configs (Run settings page) and the one this run uses.
+  const [configs, setConfigs] = useState<RunConfigList | null>(null);
+  const [configName, setConfigName] = useState('');
   const [environment, setEnvironment] = useState('');
   const [current, setCurrent] = useState<EnvironmentInfo | null>(null);
   const [dryRun, setDryRun] = useState(false);
@@ -406,16 +407,24 @@ export function RunDialog({
     getEnvFileNames()
       .then((names) => alive && setEnvFileNames(names))
       .catch(() => alive && setEnvFileNames([]));
-    // The defaults and the parts shown come from the Run settings page. The dialog starts from the run to
-    // repeat, else the remembered last run (unless the settings were saved after it), else those defaults.
+    // The defaults and the parts shown come from a run config (Run settings page). The dialog starts from the
+    // run to repeat, else the remembered last run (unless its config was saved or another chosen since), else
+    // the active config's defaults.
     void Promise.all([
-      getRunSettings().catch(() => DEFAULT_RUN_SETTINGS),
+      getRunConfigs().catch((): RunConfigList => ({ active: '', configs: [] })),
       getEnvironment().catch((): EnvironmentInfo => ({})),
-    ]).then(([rs, info]) => {
+    ]).then(([list, info]) => {
       if (!alive) return;
-      setRunSettings(rs);
+      setConfigs(list);
       setCurrent(info);
-      const saved = prefill ? undefined : loadSaved(dir, d, rs.updatedAt);
+      const find = (name?: string) => list.configs.find((c) => c.name === name);
+      let saved = prefill ? undefined : loadSaved(dir, d);
+      const savedConfig = find(saved?.runConfig) ?? find(list.active);
+      if (saved && !((saved.savedAt ?? 0) > Math.max(savedConfig?.settings.updatedAt ?? 0, list.changedAt ?? 0))) saved = undefined;
+      const chosen = find(prefill?.runConfig) ?? (saved ? savedConfig : undefined) ?? find(list.active);
+      const rs = chosen?.settings ?? DEFAULT_RUN_SETTINGS;
+      setConfigName(chosen?.name ?? '');
+      setRunSettings(rs);
       const start = prefill ?? saved ?? defaultsOf(rs, d);
       if (!prefill) apply(start);
       setRestored(!!saved);
@@ -507,6 +516,7 @@ export function RunDialog({
     ...(vGrep && { grep: vGrep }),
     ...(Object.keys(overrides).length && { options: overrides }),
     ...(vDryRun && { dryRun: true }),
+    ...(configName && { runConfig: configName }),
     ...(showEnv && envOverride && { environment: envOverride }),
     ...(hiddenEnv && { environment: hiddenEnv }),
     ...(showEnv && fileVars?.length && { fileEnv: fileVars }),
@@ -528,6 +538,18 @@ export function RunDialog({
     } else if (was && environment.trim() === was) {
       setEnvironment(current?.value ?? '');
     }
+  };
+  /** Another run config: its defaults replace the dialog's choices. */
+  const chooseConfig = (name: string) => {
+    const rs = configs?.configs.find((c) => c.name === name)?.settings;
+    if (!rs) return;
+    setConfigName(name);
+    setRunSettings(rs);
+    const start = defaultsOf(rs, d);
+    apply(start);
+    setEnvironment(start.environment ?? current?.value ?? '');
+    setRestored(false);
+    setGeneration((g) => g + 1);
   };
   const reset = () => {
     forgetRun(dir);
@@ -599,6 +621,26 @@ export function RunDialog({
               Reset to defaults
             </button>
           </div>
+        )}
+
+        {configs && configs.configs.length > 0 && (
+          <label className="block">
+            <span className={label}>Run config</span>
+            <Select
+              label="Run config"
+              value={configName}
+              onChange={chooseConfig}
+              options={configs.configs.map((x) => ({ value: x.name, label: x.name === configs.active ? `${x.name} (active)` : x.name }))}
+              className="w-full font-mono"
+            />
+            <span className="mt-1 block text-xs text-ink-2">
+              {runSettings.description ? `${runSettings.description} ` : ''}Choosing one fills the dialog with its defaults. Edit them on the{' '}
+              <a href="#/runsettings" onClick={onClose} className="text-accent-ink hover:underline">
+                Run settings
+              </a>{' '}
+              page.
+            </span>
+          </label>
         )}
 
         {['projects', 'tags', 'files', 'grep'].some((k) => shown.has(k)) && (

@@ -54,6 +54,8 @@ export interface RunRequest {
    * Not secret: kept with the run and remembered for the next one, unchecked rows too.
    */
   testData?: TestDataRow[];
+  /** The run config (Run settings page) whose defaults apply; the active one when missing. */
+  runConfig?: string;
   /** Seconds between the stop signal and killing the runner (1–120). */
   stopGraceSeconds?: number;
 }

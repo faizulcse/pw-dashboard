@@ -108,6 +108,8 @@ export interface DialogDefaults {
 }
 
 export interface RunSettings {
+  /** What the run config is for, e.g. "Tests tagged @smoke, no retries". */
+  description?: string;
   /** The project's defaults for dashboard runs; a missing key uses the config. */
   values: RunOptionValues;
   /** Dialog items and option keys the Run dialog shows, in no particular order. */
@@ -119,6 +121,22 @@ export interface RunSettings {
 }
 
 export const DEFAULT_RUN_SETTINGS: RunSettings = { values: {}, visible: DEFAULT_VISIBLE };
+
+/**
+ * A run config's name: its file name too, so lower case (one file per name on
+ * case-insensitive disks), letters, digits, - and _.
+ */
+export const CONFIG_NAME = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+export const MAX_RUN_CONFIGS = 50;
+
+/** The project's run configs (smoke, regression, …) and the one runs use. */
+export interface RunConfigList {
+  /** Used by Start all, Run failed and Run selected, and first in the Run dialog. */
+  active: string;
+  /** When the active config was last chosen (ms). */
+  changedAt?: number;
+  configs: { name: string; settings: RunSettings }[];
+}
 
 export class OptionError extends Error {}
 
@@ -226,7 +244,12 @@ export function validateRunSettings(raw: unknown): RunSettings {
     throw new OptionError('visible must list dialog items and option names');
   }
   const dialog = checkDialogDefaults(r.dialog);
+  if (r.description !== undefined && (typeof r.description !== 'string' || r.description.length > 200 || /[\0\r\n]/.test(r.description))) {
+    throw new OptionError('Description: one line, at most 200 characters');
+  }
+  const description = typeof r.description === 'string' ? r.description.trim() : '';
   return {
+    ...(description && { description }),
     values,
     visible: [...new Set(r.visible as string[])],
     ...(Object.keys(dialog).length && { dialog }),

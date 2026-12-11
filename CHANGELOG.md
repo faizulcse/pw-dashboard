@@ -4,6 +4,11 @@
 
 ### Added
 
+- **Run configs** on the Run settings page: named sets of defaults
+  (default, smoke, sanity, regression, parallel to start with), one file
+  each in the data folder. Add, rename, copy, delete and save them; the
+  active one applies to Start all, Run failed and Run selected, and the Run
+  dialog can pick another for one run. The run records the config it used.
 - **Run dialog defaults** on the Run settings page: the projects, tags,
   files, title filter, dry run, run app platform and test data the Run
   tests dialog starts with. The dialog opens filled with them and with the

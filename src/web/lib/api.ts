@@ -1,7 +1,7 @@
 import type { AboutInfo, BrowserSession, ClonedRepo, Discovery, EnvironmentInfo, FolderListing, GitHubAuth, NoProjectStatus, OpenProjectRequest, RecentProject, RemoteJob, RepoInfo, RunListItem, RunMeta, RunRequest, ServerStatus, SetupCommand, SetupJob, SetupStatus } from '../../shared/api';
 import type { MonitorEvent } from '../../shared/events';
 import type { Decision, SignoffProfile, SignoffRecord, SignoffSummary } from '../../shared/signoff';
-import type { RunSettings } from '../../shared/run-settings';
+import type { RunConfigList, RunSettings } from '../../shared/run-settings';
 
 export class ApiError extends Error {
   constructor(
@@ -297,14 +297,30 @@ export async function getRunCommand(request: RunRequest, reveal = false): Promis
 
 /* ---------- run settings ---------- */
 
-export async function getRunSettings(): Promise<RunSettings> {
-  return json<RunSettings>(await fetch('/api/run-settings', { cache: 'no-store' }));
+export async function getRunConfigs(): Promise<RunConfigList> {
+  return json<RunConfigList>(await fetch('/api/run-configs', { cache: 'no-store' }));
 }
 
-export async function saveRunSettings(settings: RunSettings): Promise<RunSettings> {
-  return json<RunSettings>(
-    await fetch('/api/run-settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) }),
-  );
+const configUrl = (name: string) => `/api/run-configs/${encodeURIComponent(name)}`;
+const send = (url: string, body?: unknown, method = 'POST') =>
+  fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
+
+/** Creates or replaces a run config. */
+export async function saveRunConfig(name: string, settings: RunSettings): Promise<RunConfigList> {
+  return json<RunConfigList>(await send(configUrl(name), settings, 'PUT'));
+}
+
+export async function deleteRunConfig(name: string): Promise<RunConfigList> {
+  return json<RunConfigList>(await send(configUrl(name), undefined, 'DELETE'));
+}
+
+export async function renameRunConfig(name: string, to: string): Promise<RunConfigList> {
+  return json<RunConfigList>(await send(`${configUrl(name)}/rename`, { to }));
+}
+
+/** Makes a run config the one Start all, Run failed, Run selected and the Run dialog use. */
+export async function activateRunConfig(name: string): Promise<RunConfigList> {
+  return json<RunConfigList>(await send(`${configUrl(name)}/activate`));
 }
 
 /* ---------- project setup ---------- */

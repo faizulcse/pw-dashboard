@@ -25,7 +25,7 @@ import type { MonitorEvent } from '../shared/events';
 import { markIncomplete, reduceEvents } from '../shared/run-state';
 import { SignoffError, evaluate, validateProfile, validateSignoff, type SignoffSummary } from '../shared/signoff';
 import { OptionError, validateRunSettings } from '../shared/run-settings';
-import { readRunSettings, writeRunSettings } from './run-settings';
+import { activateRunConfig, deleteRunConfig, listRunConfigs, readRunSettings, renameRunConfig, writeRunConfig } from './run-settings';
 import { ProjectError } from './project';
 import { ConflictError } from './runner';
 import { RUN_ID, isInside } from './store';
@@ -382,7 +382,12 @@ export function createApp(opts: AppOptions): express.Express {
 
   /** Validates a Run dialog request; .env choices are resolved here, so values never pass through the page. */
   const prepareRun = (raw: unknown, discovery: NonNullable<typeof ws.discovery>) => {
-    const { fileEnv, envFile, ...body } = (raw ?? {}) as Record<string, unknown>;
+    const { fileEnv, envFile, runConfig, ...body } = (raw ?? {}) as Record<string, unknown>;
+    // The run config whose defaults apply: the one asked for, or the active one.
+    if (runConfig !== undefined && typeof runConfig !== 'string') throw new RequestError('runConfig must be a run config name');
+    const configName = runConfig || listRunConfigs(ws.project).active;
+    const defaults = readRunSettings(ws.project, configName);
+    if (!defaults) throw new RequestError(`no run config named ${configName}`);
     let picked: ReturnType<EnvFiles['resolve']>;
     let whole: ReturnType<EnvFiles['wholeFile']>;
     try {
@@ -399,8 +404,9 @@ export function createApp(opts: AppOptions): express.Express {
       body,
       discovery,
       (runId) => (ws.manager.store.exists(runId) ? failingTestIds(readEvents(ws.manager.store.eventsFile(runId))) : null),
-      readRunSettings(ws.project).values,
+      defaults.values,
     );
+    run.request = { ...run.request, runConfig: configName };
     // Lowest first: the chosen .env file, then the ticked .env variables, then the dialog's own rows and ENVIRONMENT.
     run.env = { ...whole?.env, ...picked.env, ...run.env };
     if (picked.choices.length) run.request = { ...run.request, fileEnv: picked.choices };
@@ -469,16 +475,33 @@ export function createApp(opts: AppOptions): express.Express {
 
   /* ---------- run settings: defaults for dashboard runs, and what the Run dialog shows ---------- */
 
-  app.get('/api/run-settings', (_req, res) => void res.json(readRunSettings(ws.project)));
-
-  app.put('/api/run-settings', (req, res) => {
+  const configRoute = (handler: (req: express.Request) => void) => (req: express.Request, res: express.Response) => {
     try {
-      const settings = validateRunSettings(req.body);
-      res.json(writeRunSettings(ws.project, settings));
+      handler(req);
+      res.json(listRunConfigs(ws.project));
     } catch (e) {
       res.status(e instanceof OptionError ? 400 : 500).json({ error: (e as Error).message });
     }
-  });
+  };
+  const paramName = (req: express.Request) => String(req.params.name);
+
+  app.get('/api/run-configs', configRoute(() => undefined));
+  app.put(
+    '/api/run-configs/:name',
+    configRoute((req) => writeRunConfig(ws.project, paramName(req), validateRunSettings(req.body))),
+  );
+  app.delete(
+    '/api/run-configs/:name',
+    configRoute((req) => deleteRunConfig(ws.project, paramName(req))),
+  );
+  app.post(
+    '/api/run-configs/:name/rename',
+    configRoute((req) => renameRunConfig(ws.project, paramName(req), String((req.body as { to?: unknown } | undefined)?.to ?? ''))),
+  );
+  app.post(
+    '/api/run-configs/:name/activate',
+    configRoute((req) => activateRunConfig(ws.project, paramName(req))),
+  );
 
   /* ---------- go-live sign-off ---------- */
 
