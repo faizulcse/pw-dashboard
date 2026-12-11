@@ -7,6 +7,9 @@ import type { HistoryEntry } from '../lib/hooks';
 import { download, toCsv, toJson } from '../lib/export';
 import { cn, formatDateTime, formatDuration, formatPercent } from '../lib/format';
 import { RUN_PHASE } from '../lib/status';
+import type { SafeConfig } from '../../shared/events';
+import { BrowserIcon } from '../components/BrowserIcon';
+import { browserDevice } from './Live';
 
 function shortId(runId: string): string {
   return runId.replace(/^run-/, '');
@@ -174,6 +177,39 @@ function FilterBar({
   );
 }
 
+/** A run's projects: the first two as chips with their browser, the rest behind "+N more". */
+function ProjectList({ names, config }: { names: string[]; config?: SafeConfig }) {
+  const [open, setOpen] = useState(false);
+  if (!names.length) return <span className="text-xs text-ink-2">–</span>;
+  const LIMIT = 2;
+  const shown = open ? names : names.slice(0, LIMIT);
+  const more = names.length - LIMIT;
+  const chip = (name: string) => {
+    const kind = browserDevice(config?.projects.find((p) => p.name === name)).browserKind;
+    return (
+      <span key={name} className="inline-flex max-w-full items-center gap-1 rounded-md border border-line bg-surface-2/60 px-1.5 py-0.5 text-xs text-ink">
+        {kind && <BrowserIcon kind={kind} size={12} className="shrink-0" />}
+        <span className="truncate">{name}</span>
+      </span>
+    );
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-1" title={names.join(', ')}>
+      {shown.map(chip)}
+      {more > 0 && (
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="rounded-md px-1 py-0.5 text-xs font-medium whitespace-nowrap text-accent-ink hover:underline"
+        >
+          {open ? 'Show less' : `+${more} more`}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function History({
   entries,
   loading,
@@ -269,13 +305,8 @@ export function History({
                       <PhaseBadge phase={e.state.phase} />
                     </td>
                     <td className="px-3 py-2 text-ink-2">{e.summary.environment ?? '–'}</td>
-                    <td className="px-3 py-2 text-xs text-ink-2">
-                      {e.summary.projects.map((p, i) => (
-                        <span key={p} className="whitespace-nowrap">
-                          {p}
-                          {i < e.summary.projects.length - 1 && ', '}
-                        </span>
-                      ))}
+                    <td className="max-w-[260px] px-3 py-2">
+                      <ProjectList names={e.summary.projects} config={e.state.config} />
                     </td>
                     <td className="px-3 py-2">
                       <StatusStackBar counts={c} height={8} />
