@@ -20,16 +20,24 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import type { ServerStatus, StreamMessage } from '../shared/api';
-import type { MonitorEvent } from '../shared/events';
+import type { AboutInfo, ServerStatus, StreamMessage } from '../shared/api';
+import { ENV, type MonitorEvent } from '../shared/events';
 import { markIncomplete, reduceEvents } from '../shared/run-state';
 import { SignoffError, evaluate, validateProfile, validateSignoff, type SignoffSummary } from '../shared/signoff';
+import { OptionError, validateRunSettings } from '../shared/run-settings';
+import { activateRunConfig, deleteRunConfig, listRunConfigs, readRunSettings, renameRunConfig, writeRunConfig } from './run-settings';
 import { ProjectError } from './project';
 import { ConflictError } from './runner';
 import { RUN_ID, isInside } from './store';
 import { readEvents } from './tail';
 import { currentEnvironment } from './environment';
 import { RequestError, validateRunRequest } from './validate';
+import { OTP_ENV, OtpSettingsError, validateOtpSettings } from '../shared/otp';
+import { phoneStatus, smsMark, waitForSms } from '../otp';
+import { readOtpSettings, writeOtpSettings } from './otp';
+import { FileError, ProjectFiles } from './files';
+import type { LiveView } from './live-view';
+import { repoRoot, type Terminal } from './terminal';
 import { PdfError, readProfile, readRecord, renderPdf, writeProfile, writeRecord } from './signoff';
 import { runCommand } from './command';
 import { EnvFileError, EnvFiles } from './envfile';
@@ -53,12 +61,17 @@ export interface AppOptions {
   workspace: Workspace;
   webDir: string;
   port: number;
+  /** Where the dashboard keeps its data (runs, history, settings). */
+  dataRoot: string;
   /** The command that starts this server again. */
   startCommand: () => string;
   /** Stops the server (not a run in progress). */
   shutdown: () => void;
   /** Starts a new server process in place of this one. */
   restart: () => void;
+  /** The Terminal page's sandboxed shell. */
+  terminal: Terminal;
+  liveView: LiveView;
 }
 
 function failingTestIds(events: MonitorEvent[]): string[] {
@@ -83,7 +96,10 @@ export function createApp(opts: AppOptions): express.Express {
     }
     next();
   });
-  app.use(express.json({ limit: '256kb' }));
+  // Explorer Project saves carry a whole file (up to 2 MB of text).
+  const bigJson = express.json({ limit: '3mb' });
+  const json = express.json({ limit: '256kb' });
+  app.use((req, res, next) => (req.path === '/api/files/save' ? bigJson : json)(req, res, next));
 
   // Before a project is chosen only these work; the dashboard shows the project picker.
   const withoutProject = new Set([
@@ -93,6 +109,7 @@ export function createApp(opts: AppOptions): express.Express {
     '/api/project',
     '/api/server/stop',
     '/api/server/restart',
+    '/api/terminal/busy',
     '/api/server',
   ]);
   app.use('/api', (req: Request, res: Response, next: NextFunction) => {
@@ -112,9 +129,21 @@ export function createApp(opts: AppOptions): express.Express {
 
   app.get('/api/status', (_req, res) => void res.json(ws.ready ? ws.manager.status() : { noProject: true, phase: 'idle' }));
 
+  // Stopping or restarting the server ends the Terminal page's shell: refuse while a command runs in it,
+  // unless the request says { force: true } (the dashboard asks first).
+  const terminalBusy = async (req: Request, res: Response): Promise<boolean> => {
+    if ((req.body as { force?: unknown } | undefined)?.force === true) return false;
+    const busy = await opts.terminal.busy();
+    if (!busy) return false;
+    res.status(409).json({ error: `a command is running in the Terminal: ${busy.command}`, terminalBusy: busy });
+    return true;
+  };
+  app.get('/api/terminal/busy', async (_req, res) => void res.json({ busy: await opts.terminal.busy() }));
+
   // Stops the dashboard server. A test run in progress keeps going and is
   // re-attached on the next start.
-  app.post('/api/server/stop', (_req, res) => {
+  app.post('/api/server/stop', async (req, res) => {
+    if (await terminalBusy(req, res)) return;
     const running = ws.ready && ws.manager.status().phase !== 'idle';
     res.json({ startCommand: opts.startCommand(), runKeepsGoing: running });
     res.on('finish', () => setTimeout(opts.shutdown, 100));
@@ -124,6 +153,7 @@ export function createApp(opts: AppOptions): express.Express {
   const envFiles = new EnvFiles(
     () => ws.project.dir,
     () => ws.project.dataDir,
+    () => repoRoot(ws.project.dir) ?? ws.project.dir,
   );
   const envRoute =
     (fn: (req: Request) => unknown) =>
@@ -154,11 +184,40 @@ export function createApp(opts: AppOptions): express.Express {
     '/api/env/run-list',
     envRoute(() => envFiles.runList()),
   );
+  app.get(
+    '/api/env/files',
+    envRoute(() => envFiles.fileNames()),
+  );
   app.post(
     '/api/env/run',
     envRoute(async (req) => {
       envFiles.setRun((req.body ?? {}) as Record<string, unknown>);
       return envFiles.view((req.body as { file?: unknown })?.file);
+    }),
+  );
+  app.get(
+    '/api/env/folders',
+    envRoute(() => envFiles.folders()),
+  );
+  app.post(
+    '/api/env/folder',
+    envRoute((req) => {
+      envFiles.setFolder((req.body ?? {}) as Record<string, unknown>);
+      return envFiles.view('.env');
+    }),
+  );
+  app.post(
+    '/api/env/file-create',
+    envRoute((req) => {
+      envFiles.createFile((req.body ?? {}) as Record<string, unknown>);
+      return envFiles.view((req.body as { file?: unknown })?.file);
+    }),
+  );
+  app.post(
+    '/api/env/file-delete',
+    envRoute((req) => {
+      envFiles.deleteFile((req.body ?? {}) as Record<string, unknown>);
+      return envFiles.view('.env');
     }),
   );
   app.post(
@@ -261,15 +320,51 @@ export function createApp(opts: AppOptions): express.Express {
 
   // Restarts the server in place (same port, current project). A run in
   // progress keeps going and the new server re-attaches to it.
-  app.post('/api/server/restart', (_req, res) => {
+  app.post('/api/server/restart', async (req, res) => {
+    if (await terminalBusy(req, res)) return;
     res.json({ pid: process.pid, startCommand: opts.startCommand() });
     res.on('finish', () => setTimeout(opts.restart, 100));
+  });
+
+  // The dashboard's version and where it runs (About page). The package.json is the install's own:
+  // webDir is <install>/dist/web. Read once; it does not change while the server runs.
+  const installDir = path.resolve(opts.webDir, '..', '..');
+  const pkg = (() => {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(installDir, 'package.json'), 'utf8')) as Record<string, unknown>;
+    } catch {
+      return {} as Record<string, unknown>;
+    }
+  })();
+  const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+  app.get('/api/about', (_req, res) => {
+    const about: AboutInfo = {
+      name: text(pkg.name) ?? 'pw-dashboard',
+      version: text(pkg.version) ?? 'unknown',
+      description: text(pkg.description),
+      license: text(pkg.license),
+      author: text(pkg.author),
+      homepage: text(pkg.homepage),
+      issues: text((pkg.bugs as { url?: unknown } | undefined)?.url),
+      server: {
+        pid: process.pid,
+        startedAt: Math.round(Date.now() - process.uptime() * 1000),
+        url: `http://127.0.0.1:${opts.port}`,
+        dataDir: opts.dataRoot,
+        installDir,
+        node: process.version,
+        platform: process.platform,
+        arch: process.arch,
+      },
+      ...(ws.ready && { project: ws.manager.status().project }),
+    };
+    res.json(about);
   });
 
   /** Which server process answers (the page waits for a new one after a restart). */
   app.get('/api/server', (_req, res) => void res.json({ pid: process.pid, startedAt: Math.round(Date.now() - process.uptime() * 1000) }));
 
-  // Playwright browsers on this machine; left-over ones of this project's runs can be closed.
+  // Playwright browsers on this machine; any but those the run in progress uses can be closed.
   app.get('/api/browsers', async (_req, res) => {
     res.json(await ws.manager.browsers.list(ws.manager.activeRun()));
   });
@@ -286,7 +381,7 @@ export function createApp(opts: AppOptions): express.Express {
       );
     if (!valid) return void res.status(400).json({ error: 'browsers must be a list of { pid, started }' });
     const closed = await ws.manager.browsers.close(list as { pid: number; started: string }[], ws.manager.activeRun());
-    if (!closed.length) return void res.status(409).json({ error: 'nothing to close: only browsers left over after a run can be closed' });
+    if (!closed.length) return void res.status(409).json({ error: 'nothing to close: the browser has gone, or the run in progress uses it' });
     res.json({ closed });
   });
 
@@ -339,23 +434,39 @@ export function createApp(opts: AppOptions): express.Express {
 
   /** Validates a Run dialog request; .env choices are resolved here, so values never pass through the page. */
   const prepareRun = (raw: unknown, discovery: NonNullable<typeof ws.discovery>) => {
-    const { fileEnv, ...body } = (raw ?? {}) as Record<string, unknown>;
+    const { fileEnv, envFile, runConfig, ...body } = (raw ?? {}) as Record<string, unknown>;
+    // The run config whose defaults apply: the one asked for, or the active one.
+    if (runConfig !== undefined && typeof runConfig !== 'string') throw new RequestError('runConfig must be a run config name');
+    const configName = runConfig || listRunConfigs(ws.project).active;
+    const defaults = readRunSettings(ws.project, configName);
+    if (!defaults) throw new RequestError(`no run config named ${configName}`);
     let picked: ReturnType<EnvFiles['resolve']>;
+    let whole: ReturnType<EnvFiles['wholeFile']>;
     try {
-      picked = envFiles.resolve(fileEnv);
+      whole = envFiles.wholeFile(envFile);
+      // With a .env file chosen, only its own variables can be ticked: another file's value would win over it.
+      const own = whole && Array.isArray(fileEnv) ? fileEnv.filter((c: { file?: unknown }) => c?.file === whole!.name) : fileEnv;
+      picked = envFiles.resolve(own);
     } catch (e) {
       if (e instanceof EnvFileError) throw new RequestError(e.message);
       throw e;
     }
-    const run = validateRunRequest(body, discovery, (runId) =>
-      ws.manager.store.exists(runId) ? failingTestIds(readEvents(ws.manager.store.eventsFile(runId))) : null,
+    // Run settings defaults apply to every run from the dashboard; the request's options win over them.
+    const run = validateRunRequest(
+      body,
+      discovery,
+      (runId) => (ws.manager.store.exists(runId) ? failingTestIds(readEvents(ws.manager.store.eventsFile(runId))) : null),
+      defaults.values,
     );
-    if (picked.choices.length) {
-      // The dialog's own rows and ENVIRONMENT win over the file's values.
-      run.env = { ...picked.env, ...run.env };
-      run.request = { ...run.request, fileEnv: picked.choices };
-    }
-    return { run, picked };
+    run.request = { ...run.request, runConfig: configName };
+    // Lowest first: the chosen .env file, then the ticked .env variables, then the dialog's own rows and ENVIRONMENT.
+    run.env = { ...whole?.env, ...picked.env, ...run.env };
+    // The Phone OTP settings, for pw-dashboard/otp in the tests.
+    const otp = readOtpSettings(ws.project);
+    if (Object.keys(otp).length) run.env[OTP_ENV] = JSON.stringify(otp);
+    if (picked.choices.length) run.request = { ...run.request, fileEnv: picked.choices };
+    if (whole) run.request = { ...run.request, envFile: whole.name };
+    return { run, picked: { ...picked, file: whole } };
   };
 
   // The equivalent terminal command, for the Run dialog. Secret values are masked unless reveal is true (Copy).
@@ -415,6 +526,135 @@ export function createApp(opts: AppOptions): express.Express {
     const file = ws.manager.store.eventsFile(id);
     if (!fs.existsSync(file)) return void res.send('');
     fs.createReadStream(file).pipe(res);
+  });
+
+  /* ---------- run settings: defaults for dashboard runs, and what the Run dialog shows ---------- */
+
+  const configRoute = (handler: (req: express.Request) => void) => (req: express.Request, res: express.Response) => {
+    try {
+      handler(req);
+      res.json(listRunConfigs(ws.project));
+    } catch (e) {
+      res.status(e instanceof OptionError ? 400 : 500).json({ error: (e as Error).message });
+    }
+  };
+  const paramName = (req: express.Request) => String(req.params.name);
+
+  app.get('/api/run-configs', configRoute(() => undefined));
+  app.put(
+    '/api/run-configs/:name',
+    configRoute((req) => writeRunConfig(ws.project, paramName(req), validateRunSettings(req.body))),
+  );
+  app.delete(
+    '/api/run-configs/:name',
+    configRoute((req) => deleteRunConfig(ws.project, paramName(req))),
+  );
+  app.post(
+    '/api/run-configs/:name/rename',
+    configRoute((req) => renameRunConfig(ws.project, paramName(req), String((req.body as { to?: unknown } | undefined)?.to ?? ''))),
+  );
+  app.post(
+    '/api/run-configs/:name/activate',
+    configRoute((req) => activateRunConfig(ws.project, paramName(req))),
+  );
+
+  /* ---------- phone OTP: an Android phone on USB, read through adb ---------- */
+
+  app.get('/api/otp-settings', (_req, res) => void res.json(readOtpSettings(ws.project)));
+  app.put('/api/otp-settings', (req, res) => {
+    try {
+      const settings = validateOtpSettings(req.body);
+      writeOtpSettings(ws.project, settings);
+      res.json(settings);
+    } catch (e) {
+      res.status(e instanceof OtpSettingsError ? 400 : 500).json({ error: (e as Error).message });
+    }
+  });
+  app.get('/api/phone', async (_req, res) => {
+    res.json(await phoneStatus(readOtpSettings(ws.project).adbPath));
+  });
+  // Waits for the next OTP with the given settings (the page's form, saved or not). Ends when the page goes away.
+  app.post('/api/phone/wait-otp', async (req, res) => {
+    let settings;
+    try {
+      settings = validateOtpSettings(req.body ?? {});
+    } catch (e) {
+      return void res.status(400).json({ error: (e as Error).message });
+    }
+    const stop = new AbortController();
+    res.on('close', () => stop.abort());
+    try {
+      const mark = await smsMark(settings);
+      const { code, sms } = await waitForSms(mark, settings, stop.signal);
+      res.json({ code, sender: sms.sender, receivedAt: sms.date });
+    } catch (e) {
+      if (!stop.signal.aborted) res.status(409).json({ error: (e as Error).message });
+    }
+  });
+
+  /* ---------- terminal: a sandboxed shell in the project (the WebSocket is in index.ts) ---------- */
+
+  app.get('/api/terminal', (_req, res) => void res.json(opts.terminal.info()));
+  // ---------- Explorer Project: the project folder's files ----------
+  const files = new ProjectFiles(() => ws.project.dir);
+  const fileRoute =
+    (fn: (req: Request) => unknown) =>
+    (req: Request, res: Response): void => {
+      if (!ws.ready) return void res.status(409).json({ error: 'no project is open in the dashboard' });
+      try {
+        res.json(fn(req));
+      } catch (e) {
+        if (e instanceof FileError) return void res.status(e.status).json({ error: e.message });
+        const code = (e as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT') return void res.status(404).json({ error: 'not found' });
+        if (code === 'EACCES' || code === 'EPERM') return void res.status(403).json({ error: 'permission denied' });
+        res.status(500).json({ error: (e as Error).message });
+      }
+    };
+  app.get('/api/files', fileRoute((req) => ({ root: ws.project.dir, entries: files.list(String(req.query.path ?? '')) })));
+  app.get('/api/files/read', fileRoute((req) => files.read(String(req.query.path ?? ''))));
+  app.post(
+    '/api/files/save',
+    fileRoute((req) => {
+      const b = (req.body ?? {}) as { path?: unknown; content?: unknown; baseMtimeMs?: unknown; overwrite?: unknown };
+      if (typeof b.path !== 'string' || typeof b.content !== 'string') throw new FileError(400, 'path and content are required');
+      const base = typeof b.baseMtimeMs === 'number' ? b.baseMtimeMs : undefined;
+      return files.write(b.path, b.content, base, b.overwrite === true);
+    }),
+  );
+
+  // The token for Live view's WebSocket (other sites cannot read it: no CORS headers).
+  app.get('/api/live-view', (_req, res) => void res.json({ token: opts.liveView.token }));
+  // `npx playwright test` typed in the Terminal page: the dashboard follows the run (see terminal-run).
+  app.post('/api/terminal/runs', (req, res) => {
+    const body = (req.body ?? {}) as { token?: unknown; args?: unknown; cwd?: unknown; pid?: unknown };
+    if (!opts.terminal.checkToken(body.token)) return void res.status(403).json({ error: 'only the Terminal page can start these' });
+    if (!ws.ready) return void res.status(409).json({ error: 'no project is open in the dashboard' });
+    const args = body.args;
+    if (!Array.isArray(args) || args.length > 200 || args.some((a) => typeof a !== 'string' || a.length > 2000 || a.includes('\0'))) {
+      return void res.status(400).json({ error: 'args must be a list of strings' });
+    }
+    const pid = Number(body.pid);
+    if (!Number.isInteger(pid) || pid <= 1) return void res.status(400).json({ error: 'pid must be a process id' });
+    const project = ws.project;
+    const rel = typeof body.cwd === 'string' ? path.relative(project.dir, body.cwd) : '..';
+    if (rel.startsWith('..') || path.isAbsolute(rel)) {
+      return void res.status(409).json({ error: `you are outside the dashboard's project (${project.dir})` });
+    }
+    try {
+      const otp = readOtpSettings(project);
+      const extra: Record<string, string> = Object.keys(otp).length ? { [OTP_ENV]: JSON.stringify(otp) } : {};
+      // Live view follows the active run config, as for runs from the dashboard.
+      if (readRunSettings(project)?.values.liveView === true) extra[ENV.liveView] = '1';
+      const started = ws.manager.adopt(args as string[], pid, extra);
+      res.json({ runId: started.meta.runId, cli: project.cli, wrapper: started.wrapper, env: started.env });
+    } catch (e) {
+      res.status(e instanceof ConflictError ? 409 : 500).json({ error: e instanceof ConflictError ? 'a dashboard run is already in progress' : (e as Error).message });
+    }
+  });
+  app.post('/api/terminal/restart', (_req, res) => {
+    opts.terminal.restart();
+    res.json(opts.terminal.info());
   });
 
   /* ---------- go-live sign-off ---------- */

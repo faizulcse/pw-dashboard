@@ -8,6 +8,10 @@
  *
  * Values leave the server only when asked for one (Reveal / Edit). They are
  * never logged.
+ *
+ * The folder holding the .env files is the project folder unless another one is
+ * chosen (kept in the project's dashboard data, env-folder.json); it must be
+ * inside the project's repository (or the project folder when it has none).
  */
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
@@ -104,6 +108,8 @@ function git(dir: string, args: string[]): Promise<number> {
 
 export interface EnvFileView {
   dir: string;
+  /** The env folder relative to the project folder ('' when it is the project folder). */
+  folder: string;
   file: string;
   exists: boolean;
   files: string[];
@@ -135,12 +141,117 @@ function runnable(key: string): boolean {
   return k !== 'ENVIRONMENT' && k !== 'TEST_ENV' && !blockedKey(key);
 }
 
+/** A folder that holds .env files, offered as the env folder. */
+export interface EnvFolderSuggestion {
+  folder: string;
+  files: string[];
+}
+
+const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'coverage', 'test-results', 'playwright-report', 'blob-report', '.next', '.turbo', '.cache']);
+
 export class EnvFiles {
   constructor(
-    private readonly dir: () => string,
+    private readonly projectDir: () => string,
     /** The project's dashboard data folder (the Run column is kept there, not in the .env file). */
     private readonly dataDir: () => string,
+    /** The folder the env folder must stay in: the project's repository, or the project folder. */
+    private readonly boundary: () => string,
   ) {}
+
+  private get folderFile(): string {
+    return path.join(this.dataDir(), 'env-folder.json');
+  }
+
+  /** The chosen env folder relative to the project folder ('' = the project folder). */
+  private folderRel(): string {
+    try {
+      const raw = JSON.parse(fs.readFileSync(this.folderFile, 'utf8')) as { folder?: unknown };
+      if (typeof raw.folder === 'string' && raw.folder && this.checkFolder(raw.folder)) return raw.folder;
+    } catch {
+      // not chosen
+    }
+    return '';
+  }
+
+  /** The env folder (absolute). */
+  private dir(): string {
+    return path.resolve(this.projectDir(), this.folderRel());
+  }
+
+  /** The real path of a folder given relative to the project (or absolute), when it is allowed. */
+  private checkFolder(folder: string): string | undefined {
+    try {
+      const real = fs.realpathSync(path.resolve(this.projectDir(), folder));
+      if (!fs.statSync(real).isDirectory()) return undefined;
+      const rel = path.relative(fs.realpathSync(this.boundary()), real);
+      return rel.startsWith('..') || path.isAbsolute(rel) ? undefined : real;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** The env folder, where it may be, and folders that already hold .env files. */
+  folders(): { folder: string; dir: string; projectDir: string; boundary: string; suggestions: EnvFolderSuggestion[] } {
+    const project = this.projectDir();
+    const boundary = this.boundary();
+    const suggestions: EnvFolderSuggestion[] = [];
+    let visited = 0;
+    const walk = (dir: string, depth: number) => {
+      if (visited++ > 3000 || suggestions.length >= 50) return;
+      let entries: fs.Dirent[];
+      try {
+        entries = fs.readdirSync(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      const files = entries.filter((e) => e.isFile() && ENV_FILE.test(e.name)).map((e) => e.name).sort();
+      if (files.length) suggestions.push({ folder: rel(project, dir), files });
+      if (depth >= 4) return;
+      for (const e of entries) if (e.isDirectory() && !SKIP_DIRS.has(e.name) && !e.name.startsWith('.')) walk(path.join(dir, e.name), depth + 1);
+    };
+    walk(boundary, 0);
+    return { folder: this.folderRel(), dir: this.dir(), projectDir: project, boundary, suggestions };
+  }
+
+  /** Chooses the env folder ('' or '.' = the project folder). */
+  setFolder(body: { folder?: unknown }): void {
+    if (typeof body.folder !== 'string' || body.folder.length > 1000 || body.folder.includes('\0')) throw new EnvFileError('Give a folder.');
+    const wanted = body.folder.trim().replace(/^~(?=$|\/)/, process.env.HOME ?? '~');
+    const real = this.checkFolder(wanted || '.');
+    if (!real) throw new EnvFileError(`Choose an existing folder inside ${this.boundary()}.`);
+    const folder = rel(fs.realpathSync(this.projectDir()), real);
+    fs.mkdirSync(path.dirname(this.folderFile), { recursive: true });
+    fs.writeFileSync(this.folderFile, `${JSON.stringify({ folder }, null, 2)}\n`);
+  }
+
+  /** Creates an empty .env file in the env folder (readable by the user only). */
+  createFile(body: { file?: unknown }): void {
+    const { name, full } = this.path(body.file);
+    try {
+      fs.writeFileSync(full, '', { mode: 0o600, flag: 'wx' });
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'EEXIST') throw new EnvFileError(`${name} already exists.`, 409);
+      throw e;
+    }
+  }
+
+  /** Deletes a .env file of the env folder, and its Run column choices. */
+  deleteFile(body: { file?: unknown }): void {
+    const { name, full } = this.path(body.file);
+    if (!fs.existsSync(full)) throw new EnvFileError(`${name} does not exist.`, 404);
+    fs.unlinkSync(full);
+    const s = this.runSettings();
+    if (s[this.runKey(name)]) {
+      delete s[this.runKey(name)];
+      this.saveRunSettings(s);
+    }
+  }
+
+  /** The Run column's key for a file: its name, with the env folder when it is not the project folder. */
+  private runKey(name: string): string {
+    const folder = this.folderRel();
+    return folder ? `${folder}/${name}` : name;
+  }
 
   private get runFile(): string {
     return path.join(this.dataDir(), 'env-run.json');
@@ -163,12 +274,12 @@ export class EnvFiles {
 
   private runOn(settings: Record<string, Record<string, boolean>>, file: string, key: string): boolean | null {
     if (!runnable(key)) return null;
-    return settings[file]?.[key] ?? file === '.env';
+    return settings[this.runKey(file)]?.[key] ?? file === '.env';
   }
 
   private moveRunSetting(file: string, from: string, to: string | undefined): void {
     const s = this.runSettings();
-    const f = s[file];
+    const f = s[this.runKey(file)];
     if (!f || !(from in f)) return;
     const v = f[from];
     delete f[from];
@@ -184,7 +295,7 @@ export class EnvFiles {
     if (!runnable(key)) throw new EnvFileError(`${key} cannot be picked in the Run dialog.`);
     if (typeof body.run !== 'boolean') throw new EnvFileError('run must be true or false.');
     const s = this.runSettings();
-    (s[name] ??= {})[key] = body.run;
+    (s[this.runKey(name)] ??= {})[key] = body.run;
     this.saveRunSettings(s);
   }
 
@@ -197,6 +308,26 @@ export class EnvFiles {
       // unreadable folder
     }
     return files.sort((a, b) => (a === '.env' ? -1 : b === '.env' ? 1 : a.localeCompare(b)));
+  }
+
+  /** The project's .env files that exist (names only), for the Run dialog's .env file choice. */
+  fileNames(): string[] {
+    return this.files();
+  }
+
+  /**
+   * Every variable of one .env file for a run (the last definition of each).
+   * Names that cannot be set from the dashboard (ENVIRONMENT, TEST_ENV,
+   * PW_DASHBOARD_*, PATH, NODE_OPTIONS, ...) are left out.
+   */
+  wholeFile(raw: unknown): { name: string; env: Record<string, string> } | undefined {
+    if (raw === undefined || raw === '') return undefined;
+    if (typeof raw !== 'string') throw new EnvFileError('envFile must be a .env file name.');
+    const { name, full } = this.path(raw);
+    if (!fs.existsSync(full)) throw new EnvFileError(`${name} does not exist in the env folder.`, 404);
+    const env: Record<string, string> = {};
+    for (const l of this.read(full)) if (l.key !== undefined && runnable(l.key)) env[l.key] = l.value ?? '';
+    return { name, env };
   }
 
   /** The variables the Run dialog offers (names only, never values). */
@@ -284,7 +415,7 @@ export class EnvFiles {
       seen.delete(l.key);
       seen.set(l.key, { key: l.key, length: (l.value ?? '').length, blocked: blockedKey(l.key), run: this.runOn(settings, name, l.key) });
     }
-    return { dir, file: name, exists: fs.existsSync(full), files, git: gitInfo, entries: [...seen.values()] };
+    return { dir, folder: this.folderRel(), file: name, exists: fs.existsSync(full), files, git: gitInfo, entries: [...seen.values()] };
   }
 
   value(file: unknown, key: unknown): { value: string } {
@@ -333,4 +464,9 @@ export class EnvFiles {
     );
     this.moveRunSetting(name, String(body.key), undefined);
   }
+}
+
+/** to relative to from, with / separators; '' when the same. */
+function rel(from: string, to: string): string {
+  return path.relative(from, to).split(path.sep).join('/');
 }

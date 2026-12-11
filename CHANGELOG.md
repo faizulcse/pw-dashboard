@@ -1,5 +1,135 @@
 # Changelog
 
+## 0.2.0 (2026-12-12)
+
+A workspace for the project next to its runs: **Explorer Project** (files,
+setup, environment, run configs, Playwright config, run details and a
+sandboxed terminal), **Run settings** and named **run configs**, **Phone
+OTP** for SMS codes in tests, **Live view** of a running test's browser, and
+a reorganized sidebar.
+
+### Added
+
+- **Explorer Project** page, in tabs:
+  - **Project**: the project folder as a tree, and files opened in tabs in
+    Monaco (the editor of VS Code) to view, edit and save (Cmd/Ctrl+S). It
+    warns before closing unsaved files and when a file changed on disk since
+    it was opened. Reads and saves stay inside the project folder. Monaco
+    loads only when the page is opened.
+  - **Setup**: installs the project's dependencies and browsers ("Set up the
+    project", formerly on Import Project).
+  - **Environment**: the project's `.env` variables. Choose the folder of the
+    `.env` files (inside the project's repository; folders with `.env` files
+    are suggested), create or delete `.env.<name>` files, and add a variable
+    with **Add variable**.
+  - **Run configs** and the Run settings described below.
+  - **Playwright config**: the config's projects side by side, and **Run
+    details**: what a run used (Playwright and Node.js versions, workers,
+    reporters, global setup, ...) and the config's metadata. Both have a run
+    dropdown; a run that never started says why instead of loading forever.
+  - **Terminal**: a zsh shell in the project, for example for the `claude`
+    CLI, in a macOS sandbox that only lets it use the project, the
+    pw-dashboard folder and the tool folders a shell and Claude Code need
+    (for a project in a monorepo, the whole repository). The session keeps
+    running across pages; **New shell** starts a fresh one. The WebSocket
+    accepts only the dashboard page (host, origin and a per-server token).
+    Needs macOS and the optional dependency `node-pty`. `npx playwright
+    test` (and the pnpm and yarn forms) typed there inside the project shows
+    live in the dashboard and in its history, with its output in the
+    terminal. Restart and Stop server ask first while a command runs in the
+    terminal, since they end the shell.
+- **Run settings**: every Playwright option a run can change (workers,
+  retries, repeat each, max failures, fully parallel, forbid only, browser
+  window, slow motion, base URL, locale, time zone, color scheme, HTTPS
+  errors, test id attribute, timeouts, trace, screenshot, video, snapshots)
+  with the config's value, a project default for every dashboard run, and
+  whether the Run dialog shows it. The Run dialog's options and sections
+  follow it; a field shows what it inherits and can be changed for one run.
+  Options without a CLI flag are set by the run's wrapper config and listed
+  under the terminal command.
+- **Run configs**: named sets of those defaults (default, smoke, sanity,
+  regression, parallel to start with), one file each in the data folder.
+  Add, rename, copy, delete and save them; the active one applies to Start
+  all, Run failed and Run selected, and the Run dialog can pick another for
+  one run. The run records the config it used.
+- **Run dialog defaults**: the projects, tags, files, title filter, dry run,
+  run app platform and test data the Run tests dialog starts with. The
+  dialog opens filled with them and with the option defaults, unless the
+  last run is newer than the settings; a hidden section uses its default,
+  and Reset goes back to them.
+- **Phone OTP**: tests read one-time codes from the SMS inbox of an Android
+  phone on USB through adb, with `receiveOtp` from `pw-dashboard/otp` (also
+  `smsMark`, `waitForOtp`). Its page shows the phone's status, keeps the
+  settings runs get (sender, message text, code pattern, timeout, phone, adb
+  path) and tries them with **Wait for the next OTP**. One test uses a phone
+  at a time. The package now has an `exports` map. The sidebar shows the
+  phone's state next to Phone OTP (Active, Check or Off), checked every 15 s
+  once the page has been opened. Without adb, the page explains how to
+  install it or fix the adb path setting, and tests get the same message.
+- **Live view**: with Run settings -> Live view: On, a running test in
+  Chrome, Edge or Chromium has a **Watch** button on Live Execution that
+  shows the page it drives, live, under its row (watch-only; the browser
+  listens on a random port of 127.0.0.1 while the run lasts).
+- **Sign-off report** page in two tabs: **Sign off a run** (the runs, open
+  by default) and **Sign-off settings** (the details and go-live criteria).
+- **About** page: the version, license, links, the server (process,
+  Node.js, data and install folders) and the open project. The version in
+  the sidebar's footer links to it.
+- Run dialog:
+  - **.env file** for a run (None, the Environment page's picks, or a
+    file): a file gives the run its variables (tickable) and sets
+    `ENVIRONMENT` and `TEST_ENV` from `.env.<name>`.
+  - **Test data**: key / value rows to add, edit, delete and tick. The ticked
+    ones reach the tests as one JSON object in `TEST_DATA`; all rows are
+    kept with the run and remembered for the next one. The terminal command
+    includes them.
+  - **Run app platform** (dev, test, uat) in the Environment section, setting
+    `ENVIRONMENT` and `TEST_ENV`.
+  - **Dry run**: lists the matching tests with `--list`, records them as Not
+    run and marks the run as a dry run.
+  - **Slow motion** (0-5000 ms), applied to every project's
+    `launchOptions.slowMo`.
+  - The dialog reopens with the last run's choices for the project (this
+    browser only; variable values are never saved).
+- **Browser / device** column in Live Execution, with a browser mark and a
+  desktop, phone or tablet icon: the browser and the Playwright device
+  preset (e.g. Pixel 7) of each test's project.
+- Browser sessions: browsers not started by this dashboard can be closed
+  too; ones in use by the run in progress still cannot.
+- The "Report · not live" banner has a close button; Settings can show it
+  again.
+- The sidebar shows a spinner next to "Connected" while a run is in
+  progress.
+
+### Changed
+
+- The sidebar: Overview to Sign-off report are grouped in a light box;
+  **Project setup** is now **Import Project**, followed by **Explorer
+  Project** and **Phone OTP**. Terminal, Environment, Run settings and
+  Configuration left the sidebar for Explorer Project's tabs (#/terminal,
+  #/environment, #/runsettings and #/config still open them).
+- The Run dialog has Tests and Options sections; Environment and Command
+  fold away with a one-line summary; the file list is searchable, with
+  counts; the footer shows how many tests match.
+- Execution History shows a run's projects as compact chips (+N more).
+- Dialog titles stay in place while the body scrolls.
+- **Print** on a sign-off opens the report without starting the print
+  dialog; its own Print button does.
+
+### Fixed
+
+- Chrome was sometimes labelled Microsoft Edge in Browser sessions.
+- Absolutely positioned content (screen-reader labels, chart tooltips) made
+  the whole page, sidebar included, scroll.
+- Phone OTP showed a wrong adb path as found, with a raw spawn error; adb is
+  also looked for in Homebrew's folders and as adb.exe on Windows.
+
+### Removed
+
+- The Run dialog's **Environment variables for this run** rows (the
+  `ENVIRONMENT` row and variables added for one run); the platform picker
+  and the .env file choice replace them.
+
 ## 0.1.0 (2026-12-10)
 
 First release as an npm package, `pw-dashboard`, split from the pw-monitor

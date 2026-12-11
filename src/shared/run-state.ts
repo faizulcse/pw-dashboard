@@ -133,6 +133,8 @@ export interface RunState {
   nodeVersion: string;
   platform: string;
   config: SafeConfig;
+  /** A dry run: the tests were listed, not run. */
+  dryRun?: boolean;
   tests: Record<string, TestState>;
   /** Test ids in discovery order. */
   order: string[];
@@ -229,6 +231,7 @@ export function initialState(begin: Extract<MonitorEvent, { type: 'run.begin' }>
     nodeVersion: begin.nodeVersion,
     platform: begin.platform,
     config: begin.config,
+    ...(begin.dryRun && { dryRun: true }),
     tests,
     order,
     counts: countTests(Object.values(tests)),

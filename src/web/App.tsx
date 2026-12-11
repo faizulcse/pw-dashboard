@@ -6,7 +6,9 @@ import {
   FastForward,
   FlaskConical,
   History as HistoryIcon,
+  Info,
   LayoutDashboard,
+  Loader2,
   ListChecks,
   Moon,
   Pause,
@@ -16,25 +18,41 @@ import {
   RotateCcw,
   Settings as SettingsIcon,
   SlidersHorizontal,
+  Settings2,
+  Smartphone,
+  SquareTerminal,
+  CircleX,
+  ScrollText,
+  FolderTree,
+  FolderInput,
   Sun,
   TriangleAlert,
   Variable,
   Wrench,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Discovery, RunMeta, RunRequest } from '../shared/api';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { AboutInfo, Discovery, RunMeta, RunRequest } from '../shared/api';
+import type { PhoneStatus } from '../shared/otp';
 import { SignoffDialog } from './components/Signoff';
+import { RunSettingsPage } from './pages/RunSettingsPage';
+import { PhoneOtpPage } from './pages/PhoneOtpPage';
+import { TerminalPage } from './pages/TerminalPage';
+// Monaco is large: loaded when the page is first opened.
+const ProjectExplorerPage = lazy(() => import('./explorer/ProjectExplorerPage'));
 import { RunDialog, StopDialog } from './components/RunControls';
 import { TestDetail } from './components/TestDetail';
-import { Button, CopyButton, Dialog, Empty, PhaseBadge, Segmented, Select } from './components/ui';
+import { Button, Card, CardHeader, CopyButton, Dialog, Empty, PhaseBadge, Segmented, Select } from './components/ui';
 import {
   ApiError,
   closeBrowsers,
+  getAbout,
   getDiscovery,
+  getPhoneStatus,
   getRun,
   refreshDiscovery,
   restartServer,
+  getTerminalBusy,
   serverProcess,
   startRun,
   stopRun,
@@ -43,29 +61,38 @@ import {
 import { ControlContext, type Control } from './lib/control';
 import { cn, formatDateTime } from './lib/format';
 import { useApplyTheme, useBrowsers, useHistory, useReplayedRun, useRunList, useServer, useSettings, useTicker } from './lib/hooks';
-import { Config } from './pages/Config';
+import { About } from './pages/About';
+import { Config, RunDetails } from './pages/Config';
 import { Environment } from './pages/Environment';
 import { SignoffPage } from './pages/SignoffPage';
-import { SetupPage } from './pages/SetupPage';
+import { InstallTab, SetupPage } from './pages/SetupPage';
 import { Explorer } from './pages/Explorer';
 import { Failures } from './pages/Failures';
 import { History } from './pages/History';
 import { Live } from './pages/Live';
 import { Overview } from './pages/Overview';
 import { Settings } from './pages/Settings';
-import type { PageId } from './pages/types';
+import type { PageId, PageProps } from './pages/types';
 
-const NAV: { id: PageId; label: string; icon: typeof Activity }[] = [
+// `under`: a tab of that page, not listed in the sidebar of its own.
+const NAV: { id: PageId; label: string; icon: typeof Activity; under?: PageId }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'live', label: 'Live Execution', icon: Activity },
   { id: 'explorer', label: 'Test Explorer', icon: ListChecks },
   { id: 'failures', label: 'Failure Analysis', icon: TriangleAlert },
   { id: 'history', label: 'Execution History', icon: HistoryIcon },
   { id: 'signoff', label: 'Sign-off report', icon: FileCheck2 },
-  { id: 'config', label: 'Configuration', icon: SlidersHorizontal },
-  { id: 'environment', label: 'Environment', icon: Variable },
-  { id: 'setup', label: 'Project setup', icon: Wrench },
+  { id: 'setup', label: 'Import Project', icon: FolderInput },
+  { id: 'code', label: 'Explorer Project', icon: FolderTree },
+  { id: 'phone', label: 'Phone OTP', icon: Smartphone },
+  { id: 'terminal', label: 'Terminal', icon: SquareTerminal, under: 'code' },
+  { id: 'environment', label: 'Environment', icon: Variable, under: 'code' },
+  { id: 'runsettings', label: 'Run configs', icon: Settings2, under: 'code' },
+  { id: 'config', label: 'Playwright config', icon: SlidersHorizontal, under: 'code' },
+  { id: 'rundetails', label: 'Run details', icon: ScrollText, under: 'code' },
+  { id: 'install', label: 'Setup', icon: Wrench, under: 'code' },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
+  { id: 'about', label: 'About', icon: Info },
 ];
 
 const OUTCOME_LABEL: Record<string, string> = {
@@ -88,24 +115,106 @@ function readRoute(): { page: PageId; param?: string } {
   return { page: id, param: param ? decodeURIComponent(param) : undefined };
 }
 
+/** Remembers that the Phone OTP page was opened, so the sidebar checks the phone from then on. */
+const PHONE_USED = 'pw-dashboard:phone-used';
+
+/**
+ * The phone's state for the sidebar: Active (a phone whose SMS adb can read), Check (a phone that needs
+ * attention) or Off. Checked every 15 s while the tab is visible, once the Phone OTP page has been opened
+ * (checking starts adb's background service, which people who never use it should not get).
+ */
+function usePhoneBadge(onPage: boolean): { label: string; color: string; title: string } | null {
+  const [used, setUsed] = useState(() => localStorage.getItem(PHONE_USED) === '1');
+  const [status, setStatus] = useState<PhoneStatus | null>(null);
+  useEffect(() => {
+    if (onPage && !used) {
+      localStorage.setItem(PHONE_USED, '1');
+      setUsed(true);
+    }
+  }, [onPage, used]);
+  useEffect(() => {
+    if (!used) return;
+    let alive = true;
+    const check = () => {
+      if (document.hidden) return;
+      getPhoneStatus()
+        .then((s) => alive && setStatus(s))
+        .catch(() => alive && setStatus({ error: 'The server did not answer', devices: [] }));
+    };
+    check();
+    const t = setInterval(check, 15_000);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      alive = false;
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [used]);
+  if (!used || !status) return null;
+  const active = status.devices.find((d) => d.state === 'device' && d.sms === 'ok');
+  if (active) {
+    const name = [active.manufacturer, active.model].filter(Boolean).join(' ') || active.serial;
+    return { label: 'Active', color: 'var(--st-passed)', title: `${name} is connected and its SMS inbox is readable` };
+  }
+  const other = status.devices[0];
+  if (other) {
+    const why =
+      other.state === 'unauthorized'
+        ? 'accept the USB debugging prompt on the phone'
+        : other.state !== 'device'
+          ? `the phone is ${other.state}`
+          : 'adb cannot read its SMS inbox';
+    return { label: 'Check', color: 'var(--st-flaky)', title: `A phone is connected, but ${why}` };
+  }
+  if (status.adbMissing) return { label: 'Off', color: 'var(--ink-3)', title: 'adb is not available: open Phone OTP to see how to fix it' };
+  return { label: 'Off', color: 'var(--ink-3)', title: status.error ?? 'No phone connected' };
+}
+
 export function App() {
   const [settings, updateSettings] = useSettings();
   const theme = useApplyTheme(settings.theme);
   const [route, setRoute] = useState(readRoute);
+  const phone = usePhoneBadge(route.page === 'phone');
   const [testId, setTestId] = useState<string>();
   const server = useServer();
   const { runs: listed, project: runsProject, error: runsError } = useRunList(server.runsVersion);
   const [selected, setSelected] = useState<string | undefined>(() => new URLSearchParams(window.location.search).get('run') ?? undefined);
   const [discovery, setDiscovery] = useState<Discovery>();
   const [toast, setToast] = useState<string>();
+  const [about, setAbout] = useState<{ info?: AboutInfo; error?: string }>({});
+  // Read again when the connection comes back (a restarted server) or the project changes.
+  const aboutKey = `${server.connection}|${server.status?.project.dir ?? ''}`;
+  useEffect(() => {
+    if (!aboutKey.startsWith('open|')) return;
+    let alive = true;
+    getAbout()
+      .then((info) => alive && setAbout({ info }))
+      .catch((e: Error) => alive && setAbout((a) => ({ ...a, error: e.message })));
+    return () => {
+      alive = false;
+    };
+  }, [aboutKey]);
   const [stopOpen, setStopOpen] = useState(false);
   const [signoffOpen, setSignoffOpen] = useState(false);
   const [stopServerOpen, setStopServerOpen] = useState(false);
   const [serverStopped, setServerStopped] = useState<{ startCommand: string; runKeepsGoing: boolean }>();
   const [restarting, setRestarting] = useState<{ oldPid: number; startCommand: string }>();
-  const restart = useCallback(async () => {
+  // A command running in the Terminal page, which restarting or stopping the server would end: asked first.
+  const [terminalGuard, setTerminalGuard] = useState<{ action: 'restart' | 'stop'; command: string }>();
+  const stopNow = async (force = false) => {
     try {
-      const r = await restartServer();
+      setServerStopped(await stopServer(force));
+    } catch (e) {
+      showError(e);
+    }
+  };
+  const restart = useCallback(async (force = false) => {
+    if (!force) {
+      const busy = await getTerminalBusy();
+      if (busy) return setTerminalGuard({ action: 'restart', command: busy.command });
+    }
+    try {
+      const r = await restartServer(force);
       setRestarting({ oldPid: r.pid, startCommand: r.startCommand });
     } catch (e) {
       // A server started before Restart existed cannot restart itself.
@@ -303,9 +412,12 @@ export function App() {
     [runs],
   );
 
-  const page = NAV.find((n) => n.id === route.page)!;
+  const routed = NAV.find((n) => n.id === route.page)!;
+  // A tab (Terminal, Environment) shows as its page (Explorer Project).
+  const page = routed.under ? NAV.find((n) => n.id === routed.under)! : routed;
+  const workspace = page.id === 'code';
   // Pages about the project rather than one run: no run badge, picker or replay in the header.
-  const runHeader = route.page !== 'signoff' && route.page !== 'environment' && route.page !== 'setup';
+  const runHeader = route.page !== 'signoff' && !workspace && route.page !== 'phone' && route.page !== 'setup' && route.page !== 'about';
   const props = state && selected ? { state, runId: selected, now, openTest: setTestId, go, param: route.param } : null;
   const grace = current?.request.stopGraceSeconds ?? settings.stopGraceSeconds;
 
@@ -329,44 +441,73 @@ export function App() {
               <a
                 href="#/setup"
                 className="block truncate text-[11px] text-ink-2 hover:text-ink hover:underline"
-                title={`${server.status?.project.dir ?? ''}\nChange the project on the Project setup page`}
+                title={`${server.status?.project.dir ?? ''}\nChange the project on the Import Project page`}
               >
                 {server.status?.project.name ?? 'pw-dashboard'}
               </a>
             </div>
           </div>
           <nav className="flex-1 space-y-0.5 px-2" aria-label="Sections">
-            {NAV.map((n) => (
-              <a
-                key={n.id}
-                href={`#/${n.id}`}
-                aria-current={route.page === n.id ? 'page' : undefined}
-                className={cn(
-                  'flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm',
-                  route.page === n.id ? 'bg-surface-2 font-medium text-ink' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
-                )}
-              >
-                <n.icon size={16} />
-                {n.label}
-                {n.id === 'failures' && state && state.counts.failed + state.counts.timedOut > 0 && (
-                  <span className="ml-auto rounded-full bg-surface-2 px-1.5 text-[11px] text-ink tabular">
-                    {state.counts.failed + state.counts.timedOut}
-                  </span>
-                )}
-              </a>
-            ))}
+            {(() => {
+              const entry = (n: (typeof NAV)[number], grouped: boolean) => (
+                <a
+                  key={n.id}
+                  href={`#/${n.id}`}
+                  aria-current={page.id === n.id ? 'page' : undefined}
+                  className={cn(
+                    'flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm',
+                    // In the grey run group, white marks the current entry; elsewhere, grey does.
+                    page.id === n.id
+                      ? cn('font-medium text-ink', grouped ? 'bg-surface shadow-sm' : 'bg-surface-2')
+                      : cn('text-ink-2 hover:text-ink', grouped ? 'hover:bg-surface' : 'hover:bg-surface-2'),
+                  )}
+                >
+                  <n.icon size={16} />
+                  {n.label}
+                  {n.id === 'phone' && phone && (
+                    <span
+                      className="ml-auto inline-flex items-center gap-1 text-[11px] font-normal text-ink-2"
+                      title={phone.title}
+                      aria-label={`Phone: ${phone.label}. ${phone.title}`}
+                    >
+                      <span className="size-2 rounded-full" style={{ background: phone.color }} />
+                      {phone.label}
+                    </span>
+                  )}
+                  {n.id === 'failures' && state && state.counts.failed + state.counts.timedOut > 0 && (
+                    <span className="ml-auto rounded-full bg-surface-2 px-1.5 text-[11px] text-ink tabular">
+                      {state.counts.failed + state.counts.timedOut}
+                    </span>
+                  )}
+                </a>
+              );
+              const listed = NAV.filter((n) => !n.under);
+              // The pages about the current run, from Overview to the Sign-off report, are grouped.
+              const runGroup = listed.slice(0, listed.findIndex((n) => n.id === 'signoff') + 1);
+              return (
+                <>
+                  <div className="mb-2 space-y-0.5 rounded-lg border border-line bg-page p-1">{runGroup.map((n) => entry(n, true))}</div>
+                  {listed.slice(runGroup.length).map((n) => entry(n, false))}
+                </>
+              );
+            })()}
           </nav>
           <div className="space-y-1 border-t border-line p-4 text-[11px] text-ink-2" role="status">
             <div className="flex items-center gap-1.5">
-              <span
-                className={cn('size-2 rounded-full', server.connection !== 'open' && 'pulse')}
-                style={{
-                  background: server.connection === 'open' ? (busy ? 'var(--st-running)' : 'var(--st-passed)') : 'var(--st-flaky)',
-                }}
-              />
+              {server.connection === 'open' && busy ? (
+                <Loader2 size={12} className="shrink-0 animate-spin" style={{ color: 'var(--st-running)' }} aria-hidden />
+              ) : (
+                <span
+                  className={cn('size-2 rounded-full', server.connection !== 'open' && 'pulse')}
+                  style={{ background: server.connection === 'open' ? 'var(--st-passed)' : 'var(--st-flaky)' }}
+                />
+              )}
               {connectionLabel}
             </div>
             {server.status && <div>Playwright {server.status.project.playwrightVersion}</div>}
+            <a href="#/about" className="block hover:text-ink hover:underline" title="Version and server details">
+              {about.info ? `${about.info.name} v${about.info.version}` : 'About pw-dashboard'}
+            </a>
             <div className="mt-2 flex flex-wrap gap-1.5">
               <button
                 onClick={() => void restart()}
@@ -474,15 +615,21 @@ export function App() {
             </div>
           )}
 
-          {!waiting && state && selected && route.page !== 'settings' && route.page !== 'environment' && route.page !== 'setup' && route.page !== 'signoff' && route.page !== 'history' && (
-            <ModeBanner
-              live={viewingLive && busy}
-              startedAt={state.startTime}
-              outcome={OUTCOME_LABEL[viewedMeta?.outcome ?? listedOutcome ?? ''] ?? undefined}
-              otherRunLive={busy && selected !== current?.runId}
-              onWatchLive={() => current && setSelected(current.runId)}
-            />
-          )}
+          {!waiting &&
+            state &&
+            selected &&
+            !['settings', 'environment', 'terminal', 'code', 'install', 'runsettings', 'config', 'rundetails', 'phone', 'setup', 'signoff', 'history', 'about'].includes(route.page) &&
+            // Closed by its × (Settings turns it back on); still shown live, or when another run is live.
+            (settings.showReportBanner || (viewingLive && busy) || (busy && selected !== current?.runId)) && (
+              <ModeBanner
+                live={viewingLive && busy}
+                startedAt={state.startTime}
+                outcome={OUTCOME_LABEL[viewedMeta?.outcome ?? listedOutcome ?? ''] ?? undefined}
+                otherRunLive={busy && selected !== current?.runId}
+                onWatchLive={() => current && setSelected(current.runId)}
+                onClose={() => updateSettings({ showReportBanner: false })}
+              />
+            )}
 
           {leftOver > 0 && (
             <div role="status" className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-2 text-sm" style={{ background: 'color-mix(in srgb, var(--st-flaky) 12%, transparent)' }}>
@@ -502,18 +649,62 @@ export function App() {
             </div>
           )}
 
-          {viewedMeta && (viewedMeta.outcome === 'error' || viewedMeta.outcome === 'crashed') && viewedMeta.message && (
+          {viewedMeta &&
+            (viewedMeta.outcome === 'error' || viewedMeta.outcome === 'crashed') &&
+            viewedMeta.message &&
+            // Explorer Project's run tabs show it in their own notice.
+            !workspace && (
             <div role="alert" className="border-b border-line bg-surface-2 px-5 py-2.5 text-sm">
               <strong className="font-semibold">{viewedMeta.outcome === 'error' ? 'The run did not start:' : 'The runner crashed:'}</strong>
               <pre className="mt-1 max-h-40 overflow-auto text-xs whitespace-pre-wrap text-ink-2">{viewedMeta.message}</pre>
             </div>
           )}
 
-          <main className="flex-1 overflow-y-auto p-5">
+          {/* relative: absolutely positioned content (sr-only labels, tooltips) stays inside this scroll area;
+              without it, it is placed against the page, which then scrolls as a whole, sidebar included. */}
+          <main className="relative flex-1 overflow-y-auto p-5">
             {route.page === 'settings' ? (
               <Settings settings={settings} update={updateSettings} />
-            ) : route.page === 'environment' ? (
-              <Environment projectDir={server.status?.project.dir} />
+            ) : route.page === 'about' ? (
+              <About about={about.info} error={about.error} />
+            ) : route.page === 'phone' ? (
+              <PhoneOtpPage />
+            ) : workspace ? (
+              <Workspace
+                tab={route.page}
+                projectDir={server.status?.project.dir}
+                run={props}
+                runPicker={
+                  runs.length > 0 ? (
+                    <select
+                      value={selected ?? ''}
+                      onChange={(e) => {
+                        setSelected(e.target.value);
+                        setTestId(undefined);
+                      }}
+                      aria-label="Run"
+                      className="h-7 max-w-full rounded-md border border-line bg-surface px-2 font-mono text-xs text-ink"
+                    >
+                      {runOptions.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : undefined
+                }
+                runWaiting={
+                  waiting && !selected ? <Waiting seconds={waitLeft ?? 0} hasRuns={runs.length > 0} onSkip={() => setWaitLeft(null)} /> : undefined
+                }
+                runFailed={viewedMeta?.outcome === 'error' && !state ? (viewedMeta.message ?? 'the runner stopped before any test started') : undefined}
+                runNote={
+                  busy && selected === current?.runId
+                      ? 'Starting Playwright…'
+                      : runs.length
+                        ? 'Loading run…'
+                        : undefined
+                }
+              />
             ) : route.page === 'setup' ? (
               <SetupPage />
             ) : route.page === 'signoff' ? (
@@ -535,14 +726,6 @@ export function App() {
                   go('overview');
                 }}
               />
-            ) : route.page === 'config' && !props ? (
-              <Empty>
-                No runs in this project yet. The configuration shows after its first run. To switch projects, use{' '}
-                <a href="#/setup" className="text-accent-ink hover:underline">
-                  Project setup
-                </a>
-                .
-              </Empty>
             ) : runsError && !server.status ? (
               <Empty>Cannot reach the pw-dashboard server: {runsError}</Empty>
             ) : waiting && !selected ? (
@@ -573,7 +756,7 @@ export function App() {
                     <p className="text-xs whitespace-pre-wrap" style={{ color: 'var(--st-failed)' }}>
                       The tests cannot be listed: {discoveryError.split('\n')[0]}
                     </p>
-                    <Button onClick={() => go('setup')}>
+                    <Button onClick={() => go('install')}>
                       <Wrench size={14} /> Set up project
                     </Button>
                   </div>
@@ -595,10 +778,8 @@ export function App() {
               <Live {...props} />
             ) : route.page === 'explorer' ? (
               <Explorer {...props} />
-            ) : route.page === 'failures' ? (
-              <Failures {...props} />
             ) : (
-              <Config {...props} />
+              <Failures {...props} />
             )}
           </main>
         </div>
@@ -631,11 +812,9 @@ export function App() {
                 variant="danger"
                 onClick={async () => {
                   setStopServerOpen(false);
-                  try {
-                    setServerStopped(await stopServer());
-                  } catch (e) {
-                    showError(e);
-                  }
+                  const busy = await getTerminalBusy();
+                  if (busy) setTerminalGuard({ action: 'stop', command: busy.command });
+                  else void stopNow();
                 }}
               >
                 <Power size={14} /> Stop server
@@ -649,6 +828,36 @@ export function App() {
               The test run in progress keeps running; the dashboard picks it up again when you start the server.
             </p>
           )}
+        </Dialog>
+        <Dialog
+          open={!!terminalGuard}
+          onClose={() => setTerminalGuard(undefined)}
+          title="A command is running in the Terminal"
+          footer={
+            <>
+              <Button onClick={() => setTerminalGuard(undefined)}>Cancel</Button>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  const g = terminalGuard;
+                  setTerminalGuard(undefined);
+                  if (g?.action === 'restart') void restart(true);
+                  else void stopNow(true);
+                }}
+              >
+                {terminalGuard?.action === 'restart' ? <RotateCw size={14} /> : <Power size={14} />}
+                {terminalGuard?.action === 'restart' ? 'Restart anyway' : 'Stop anyway'}
+              </Button>
+            </>
+          }
+        >
+          <p>
+            <code className="font-mono text-sm break-all">{terminalGuard?.command}</code>
+          </p>
+          <p className="mt-2">
+            {terminalGuard?.action === 'restart' ? 'Restarting' : 'Stopping'} the server ends the Terminal's shell and this command with
+            it. Wait for it to finish, or stop it with Ctrl+C in the Terminal first.
+          </p>
         </Dialog>
         {serverStopped && <ServerStopped {...serverStopped} />}
         {restarting && <Restarting {...restarting} />}
@@ -712,12 +921,15 @@ function ModeBanner({
   outcome,
   otherRunLive,
   onWatchLive,
+  onClose,
 }: {
   live: boolean;
   startedAt?: number;
   outcome?: string;
   otherRunLive: boolean;
   onWatchLive: () => void;
+  /** Hides the report banner (not the live one). */
+  onClose: () => void;
 }) {
   if (live) {
     return (
@@ -765,6 +977,15 @@ function ModeBanner({
           <span className="pulse size-2 rounded-full" style={{ background: 'var(--st-running)' }} /> A run is in progress: watch it live
         </button>
       )}
+      <button
+        type="button"
+        onClick={onClose}
+        className={cn('rounded p-1 text-ink-2 hover:bg-surface-2 hover:text-ink', !otherRunLive && 'ml-auto')}
+        aria-label="Close the report banner"
+        title="Close (turn it back on in Settings)"
+      >
+        <X size={15} />
+      </button>
     </div>
   );
 }
@@ -811,6 +1032,110 @@ function Restarting({ oldPid, startCommand }: { oldPid: number; startCommand: st
           <p className="mt-2 text-sm text-ink-2">The page reloads as soon as the new server answers.</p>
         )}
       </div>
+    </div>
+  );
+}
+
+const WORKSPACE_TABS = ['code', 'install', 'environment', 'runsettings', 'config', 'rundetails', 'terminal'] as const;
+
+/**
+ * Explorer Project: the project's files, setup, environment, run configs, Playwright config
+ * and terminal as tabs. The editor, the run configs and the terminal stay mounted once
+ * opened, so switching tabs keeps open files, unsaved config edits and the shell's screen.
+ */
+function Workspace({
+  tab,
+  projectDir,
+  run,
+  runPicker,
+  runWaiting,
+  runFailed,
+  runNote,
+}: {
+  tab: PageId;
+  projectDir?: string;
+  run: PageProps | null;
+  runPicker?: ReactNode;
+  /** The wait for a run to start, while the page was just opened. */
+  runWaiting?: ReactNode;
+  /** The chosen run never started (it has no config): why. */
+  runFailed?: string;
+  runNote?: string;
+}) {
+  const [opened, setOpened] = useState<Set<PageId>>(() => new Set([tab]));
+  useEffect(() => setOpened((s) => (s.has(tab) ? s : new Set([...s, tab]))), [tab]);
+  const label: Record<string, string> = Object.fromEntries(NAV.map((n) => [n.id, n.label]));
+  label.code = 'Project';
+  return (
+    <div className="space-y-3">
+      <div className="flex gap-1 border-b border-line" role="tablist" aria-label="Explorer Project">
+        {WORKSPACE_TABS.map((id) => {
+          const Icon = NAV.find((n) => n.id === id)!.icon;
+          return (
+            <a
+              key={id}
+              href={`#/${id}`}
+              role="tab"
+              aria-selected={tab === id}
+              className={cn(
+                '-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm',
+                tab === id ? 'border-[color:var(--accent)] font-medium text-ink' : 'border-transparent text-ink-2 hover:text-ink',
+              )}
+            >
+              <Icon size={15} /> {label[id]}
+            </a>
+          );
+        })}
+      </div>
+      {opened.has('code') && (
+        <div hidden={tab !== 'code'}>
+          <Suspense fallback={<Empty>Opening the editor…</Empty>}>
+            <ProjectExplorerPage />
+          </Suspense>
+        </div>
+      )}
+      {opened.has('terminal') && (
+        <div hidden={tab !== 'terminal'}>
+          <TerminalPage />
+        </div>
+      )}
+      {tab === 'environment' && <Environment projectDir={projectDir} />}
+      {tab === 'install' && <InstallTab />}
+      {opened.has('runsettings') && (
+        <div hidden={tab !== 'runsettings'}>
+          <RunSettingsPage embedded />
+        </div>
+      )}
+      {(tab === 'config' || tab === 'rundetails') &&
+        (run ? (
+          tab === 'config' ? (
+            <Config {...run} runPicker={runPicker} />
+          ) : (
+            <RunDetails {...run} runPicker={runPicker} />
+          )
+        ) : (
+          (runWaiting ??
+          (runFailed !== undefined ? (
+            <Card className="max-w-3xl">
+              <CardHeader
+                title={tab === 'config' ? 'Projects' : 'Run configuration'}
+                subtitle={<span className="inline-flex flex-wrap items-center gap-1.5">Run {runPicker}</span>}
+              />
+              <div className="px-4 pb-4">
+                <div className="flex items-start gap-2.5 rounded-md border border-line bg-surface-2 p-3">
+                  <CircleX size={16} className="mt-0.5 shrink-0" style={{ color: 'var(--st-failed)' }} />
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-sm font-medium text-ink">This run did not start, so it has no config to show.</p>
+                    <pre className="max-h-32 overflow-auto font-mono text-xs whitespace-pre-wrap text-ink-2">{runFailed}</pre>
+                    <p className="text-xs text-ink-2">Choose another run above.</p>
+                  </div>
+                </div>
+              </div>
+            </Card>
+          ) : (
+            <Empty>{runNote ?? "No runs in this project yet. This shows after the project's first run."}</Empty>
+          )))
+        ))}
     </div>
   );
 }

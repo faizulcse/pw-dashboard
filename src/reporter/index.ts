@@ -107,6 +107,7 @@ class MonitorReporter implements Reporter {
       platform: process.platform,
       config: safeConfig(config),
       tests,
+      ...(process.env[ENV.dryRun] === '1' && { dryRun: true }),
     });
   }
 

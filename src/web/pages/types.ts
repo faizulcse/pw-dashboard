@@ -1,6 +1,6 @@
 import type { RunState } from '../../shared/run-state';
 
-export type PageId = 'overview' | 'live' | 'explorer' | 'failures' | 'history' | 'signoff' | 'config' | 'environment' | 'setup' | 'settings';
+export type PageId = 'overview' | 'live' | 'explorer' | 'failures' | 'history' | 'signoff' | 'config' | 'rundetails' | 'runsettings' | 'phone' | 'terminal' | 'code' | 'environment' | 'setup' | 'install' | 'settings' | 'about';
 
 export interface PageProps {
   state: RunState;

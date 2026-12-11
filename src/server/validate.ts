@@ -9,13 +9,25 @@ import {
   ENV_KEY,
   MAX_ENV_VALUE,
   MAX_ENV_VARS,
+  MAX_TEST_DATA,
+  MAX_TEST_DATA_VALUE,
+  TEST_DATA_ENV,
+  TEST_DATA_KEY,
   reservedEnvKey,
+  type TestDataRow,
   type Discovery,
   type RunRequest,
 } from '../shared/api';
-import type { TestDescriptor } from '../shared/events';
+import { ENV, type TestDescriptor } from '../shared/events';
+import { OptionError, applyOptions, checkOptions, type RunOptionValues } from '../shared/run-settings';
 
 export class RequestError extends Error {}
+
+/** The run's slow motion in ms, for the wrapper config (PW_DASHBOARD_* names cannot be set by users). */
+export const SLOW_MO_ENV = 'PW_DASHBOARD_SLOW_MO';
+export const DRY_RUN_ENV = ENV.dryRun;
+/** Config and `use` overrides for the wrapper config, as JSON. */
+export const OVERRIDES_ENV = ENV.overrides;
 
 export interface ValidatedRun {
   /** Arguments after `test -c <wrapper>`. */
@@ -24,7 +36,6 @@ export interface ValidatedRun {
   graceSeconds: number;
   request: RunRequest;
 }
-
 
 function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -56,18 +67,26 @@ const KNOWN = new Set([
   'workers',
   'retries',
   'headed',
+  'slowMo',
+  'options',
+  'dryRun',
   'environment',
   'env',
+  'testData',
   'stopGraceSeconds',
+  // A stored terminal run's arguments: kept with the run, never used to start one.
+  'terminal',
 ]);
 
 /**
  * @param failedTests resolves `failedFrom` to the failing tests of that run
+ * @param defaults the project's Run settings values: the request's options win over them
  */
 export function validateRunRequest(
   body: unknown,
   discovery: Discovery,
   failedTests: (runId: string) => string[] | null,
+  defaults: RunOptionValues = {},
 ): ValidatedRun {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new RequestError('expected a JSON object');
   const raw = body as Record<string, unknown>;
@@ -117,10 +136,21 @@ export function validateRunRequest(
     selected.push(t);
   }
 
-  const workers = int(raw.workers, 'workers', 1, 64);
-  const retries = int(raw.retries, 'retries', 0, 10);
   const graceSeconds = int(raw.stopGraceSeconds, 'stopGraceSeconds', 1, 120) ?? 10;
-  if (raw.headed !== undefined && typeof raw.headed !== 'boolean') throw new RequestError('headed must be true or false');
+  // Options: the Run settings defaults, then the request's (workers, retries, headed and slowMo
+  // may still come as fields of their own, as from earlier versions of the dialog).
+  let options: RunOptionValues;
+  try {
+    const legacy = Object.fromEntries(
+      (['workers', 'retries', 'headed', 'slowMo'] as const).filter((k) => raw[k] !== undefined && raw[k] !== null).map((k) => [k, raw[k]]),
+    );
+    options = { ...defaults, ...checkOptions(legacy), ...checkOptions(raw.options) };
+  } catch (e) {
+    if (e instanceof OptionError) throw new RequestError(e.message);
+    throw e;
+  }
+  const applied = applyOptions(options);
+  const slowMo = applied.slowMo;
 
   let environment: string | undefined;
   if (raw.environment !== undefined && raw.environment !== '') {
@@ -141,9 +171,9 @@ export function validateRunRequest(
   const tagPattern = tags.length ? `(${tags.map(escapeRegex).join('|')})(?![\\w-])` : undefined;
   const pattern = tagPattern && grep ? `^(?=.*${tagPattern})(?=.*(?:${grep}))` : (tagPattern ?? grep);
   if (pattern) args.push(`--grep=${pattern}`);
-  if (workers !== undefined) args.push(`--workers=${workers}`);
-  if (retries !== undefined) args.push(`--retries=${retries}`);
-  if (raw.headed === true) args.push('--headed');
+  args.push(...applied.args);
+  if (raw.dryRun !== undefined && typeof raw.dryRun !== 'boolean') throw new RequestError('dryRun must be true or false');
+  if (raw.dryRun === true) args.push('--list');
 
   // Extra variables. Errors name the variable, never echo its value.
   const extra: Record<string, string> = {};
@@ -162,7 +192,40 @@ export function validateRunRequest(
     }
   }
 
+  // Test data: every row is kept (unchecked ones too); the enabled ones reach the tests as one JSON object.
+  const testData: TestDataRow[] = [];
+  if (raw.testData !== undefined) {
+    if (!Array.isArray(raw.testData)) throw new RequestError('testData must be a list of key / value rows');
+    if (raw.testData.length > MAX_TEST_DATA) throw new RequestError(`at most ${MAX_TEST_DATA} test data rows`);
+    const seen = new Set<string>();
+    for (const row of raw.testData as unknown[]) {
+      const r = (row ?? {}) as Record<string, unknown>;
+      if (typeof r.key !== 'string' || !TEST_DATA_KEY.test(r.key)) {
+        throw new RequestError('test data keys use letters, digits, _ $ . and -, start with a letter, _ or $, and are at most 64 long');
+      }
+      if (seen.has(r.key)) throw new RequestError(`test data key ${r.key} is in the list twice`);
+      seen.add(r.key);
+      if (typeof r.value !== 'string' || r.value.length > MAX_TEST_DATA_VALUE || r.value.includes('\0')) {
+        throw new RequestError(`test data ${r.key}: the value must be text of at most ${MAX_TEST_DATA_VALUE} characters`);
+      }
+      if (typeof r.enabled !== 'boolean') throw new RequestError(`test data ${r.key}: enabled must be true or false`);
+      testData.push({ key: r.key, value: r.value, enabled: r.enabled });
+    }
+  }
+  const enabledData = testData.filter((r) => r.enabled);
+
   const env: Record<string, string> = { ...extra };
+  if (enabledData.length) env[TEST_DATA_ENV] = JSON.stringify(Object.fromEntries(enabledData.map((r) => [r.key, r.value])));
+  // Read by the run's wrapper config (it sets launchOptions.slowMo in every project).
+  if (slowMo) env[SLOW_MO_ENV] = String(slowMo);
+  // Read by the wrapper config: options with no CLI flag.
+  if (Object.keys(applied.config).length || Object.keys(applied.use).length) {
+    env[OVERRIDES_ENV] = JSON.stringify({ config: applied.config, use: applied.use });
+  }
+  // Read by the wrapper config: Chromium-based browsers open a debugging port for Live view.
+  if (applied.liveView) env[ENV.liveView] = '1';
+  // Read by the reporter, so the run is shown as a dry run.
+  if (raw.dryRun === true) env[DRY_RUN_ENV] = '1';
   if (environment) {
     env.TEST_ENV = environment;
     env.ENVIRONMENT = environment;
@@ -175,11 +238,12 @@ export function validateRunRequest(
     ...(grep && { grep }),
     ...(testIds.length && { testIds }),
     ...(typeof raw.failedFrom === 'string' && { failedFrom: raw.failedFrom }),
-    ...(workers !== undefined && { workers }),
-    ...(retries !== undefined && { retries }),
-    ...(raw.headed === true && { headed: true }),
+    // The options the run used, Run settings defaults included, so a repeat runs the same way.
+    ...(Object.keys(options).length && { options }),
+    ...(raw.dryRun === true && { dryRun: true }),
     ...(environment && { environment }),
     ...(Object.keys(extra).length && { envKeys: Object.keys(extra) }),
+    ...(testData.length && { testData }),
     stopGraceSeconds: graceSeconds,
   };
   return { args, env, graceSeconds, request };

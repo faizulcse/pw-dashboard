@@ -21,6 +21,15 @@ export interface RunRequest {
   workers?: number;
   retries?: number;
   headed?: boolean;
+  /**
+   * Playwright options for this run (see RUN_OPTIONS in run-settings). In a
+   * stored run: every option the run used, Run settings defaults included.
+   */
+  options?: Record<string, number | boolean | string>;
+  /** List the matching tests without running them (`--list`). */
+  dryRun?: boolean;
+  /** Slows every browser action by this many milliseconds (launchOptions.slowMo), 0–5000. */
+  slowMo?: number;
   /** Sets TEST_ENV and ENVIRONMENT for the run. Letters, digits, . _ - only. */
   environment?: string;
   /** More environment variables for this run only (see ENV_KEY, reservedEnvKey). */
@@ -33,6 +42,22 @@ export interface RunRequest {
    * is set empty for the run. Names only; values are never stored.
    */
   fileEnv?: { file: string; key: string; include: boolean }[];
+  /**
+   * A .env file (.env or .env.<name>) whose variables the run gets, all of
+   * them (read by the server). fileEnv choices and `env` win over it. The name
+   * only is stored; values never are.
+   */
+  envFile?: string;
+  /**
+   * Test data for this run: key / value pairs the tests read from the
+   * TEST_DATA environment variable as one JSON object of the enabled rows.
+   * Not secret: kept with the run and remembered for the next one, unchecked rows too.
+   */
+  testData?: TestDataRow[];
+  /** The run config (Run settings page) whose defaults apply; the active one when missing. */
+  runConfig?: string;
+  /** For a run started from the Terminal page: the arguments typed after `playwright test`. */
+  terminal?: string[];
   /** Seconds between the stop signal and killing the runner (1–120). */
   stopGraceSeconds?: number;
 }
@@ -98,6 +123,30 @@ export interface ServerStatus {
   discovery?: { at: number; tests: number; error?: string };
 }
 
+/** GET /api/about: the dashboard's version and where it runs. */
+export interface AboutInfo {
+  name: string;
+  version: string;
+  description?: string;
+  license?: string;
+  author?: string;
+  homepage?: string;
+  issues?: string;
+  server: {
+    pid: number;
+    startedAt: number;
+    url: string;
+    /** Where the dashboard keeps runs, history and settings. */
+    dataDir: string;
+    /** The folder pw-dashboard runs from (its install). */
+    installDir: string;
+    node: string;
+    platform: string;
+    arch: string;
+  };
+  project?: ProjectInfo;
+}
+
 /** /api/status before a project was chosen (first start). */
 export interface NoProjectStatus {
   noProject: true;
@@ -117,8 +166,8 @@ export interface BrowserSession {
   headless: boolean;
   /**
    * in-run: used by the run in progress. left-over: opened by a run of this
-   * project and still running after it (may be closed). other: not opened by
-   * this dashboard (never closed from here).
+   * project and still running after it. other: not opened by this dashboard
+   * (playwright-cli, MCP, a terminal run). Left-over and other ones may be closed.
    */
   status: 'in-run' | 'left-over' | 'other';
   runId?: string;
@@ -150,6 +199,20 @@ export interface EnvironmentInfo {
   unshown?: string;
 }
 
+/** One Test data row of the Run dialog. */
+export interface TestDataRow {
+  key: string;
+  value: string;
+  /** Unchecked rows are kept in the list but left out of TEST_DATA. */
+  enabled: boolean;
+}
+
+/** The variable that carries a run's test data, as JSON. */
+export const TEST_DATA_ENV = 'TEST_DATA';
+export const TEST_DATA_KEY = /^[A-Za-z_$][A-Za-z0-9_$.-]{0,63}$/;
+export const MAX_TEST_DATA = 50;
+export const MAX_TEST_DATA_VALUE = 2000;
+
 /** Names of extra environment variables a run may set, e.g. API_URL. */
 export const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 export const MAX_ENV_VARS = 20;
@@ -163,6 +226,7 @@ export const MAX_ENV_VALUE = 2000;
 export function reservedEnvKey(key: string): string | undefined {
   const k = key.toUpperCase();
   if (k === 'ENVIRONMENT' || k === 'TEST_ENV') return 'use the ENVIRONMENT row';
+  if (k === TEST_DATA_ENV) return 'use the Test data section';
   if (k.startsWith('PW_DASHBOARD_')) return 'pw-dashboard uses it';
   if (['PATH', 'HOME', 'SHELL', 'NODE_OPTIONS', 'NODE_PATH', 'NODE_EXTRA_CA_CERTS', 'FORCE_COLOR'].includes(k) || /^(LD_|DYLD_)/.test(k)) {
     return 'it changes how Node or the runner works';
@@ -316,4 +380,18 @@ export interface SetupJob {
   error?: string;
   startedAt: number;
   endedAt?: number;
+}
+
+/** The Terminal page's session (GET /api/terminal). */
+export interface TerminalInfo {
+  available: boolean;
+  /** Why it is not available. */
+  reason?: string;
+  /** For the WebSocket: only the dashboard page can read it. */
+  token: string;
+  running: boolean;
+  /** The folder the shell starts in (the project). */
+  cwd?: string;
+  /** The folders the sandbox lets it use (besides tool folders). */
+  folders?: string[];
 }

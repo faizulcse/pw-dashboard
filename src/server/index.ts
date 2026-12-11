@@ -14,6 +14,8 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createApp } from './app';
+import { LiveView } from './live-view';
+import { Terminal } from './terminal';
 import { CONFIG_FILE, ProjectError, defaultDataRoot } from './project';
 import { Workspace } from './workspace';
 
@@ -131,7 +133,9 @@ function main(): void {
     process.exit(0);
   };
 
-  const app = createApp({ workspace, webDir, port, startCommand, shutdown, restart });
+  const terminal = new Terminal(workspace, port, path.join(here, '..'), dataRoot);
+  const liveView = new LiveView(port);
+  const app = createApp({ workspace, webDir, port, dataRoot, startCommand, shutdown, restart, terminal, liveView });
   const server = app.listen(port, '127.0.0.1', () => {
     if (workspace.ready) {
       const project = workspace.project;
@@ -139,6 +143,10 @@ function main(): void {
     }
     console.log(`[pw-dashboard] dashboard: http://127.0.0.1:${port}`);
     console.log(`[pw-dashboard] data folder: ${dataRoot}`);
+  });
+  // The Terminal page's and Live view's WebSockets; any other upgrade is refused.
+  server.on('upgrade', (req, socket, head) => {
+    if (!terminal.handleUpgrade(req, socket, head) && !liveView.handleUpgrade(req, socket, head)) socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
   });
   // After a restart the old server may hold the port a moment longer.
   let portTries = process.env.PW_DASHBOARD_RESTARTED === '1' ? 40 : 0;

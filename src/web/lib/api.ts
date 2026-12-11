@@ -1,6 +1,8 @@
-import type { BrowserSession, ClonedRepo, Discovery, EnvironmentInfo, FolderListing, GitHubAuth, NoProjectStatus, OpenProjectRequest, RecentProject, RemoteJob, RepoInfo, RunListItem, RunMeta, RunRequest, ServerStatus, SetupCommand, SetupJob, SetupStatus } from '../../shared/api';
+import type { AboutInfo, BrowserSession, ClonedRepo, Discovery, EnvironmentInfo, FolderListing, GitHubAuth, NoProjectStatus, OpenProjectRequest, RecentProject, RemoteJob, RepoInfo, RunListItem, RunMeta, RunRequest, ServerStatus, SetupCommand, SetupJob, SetupStatus, TerminalInfo } from '../../shared/api';
 import type { MonitorEvent } from '../../shared/events';
 import type { Decision, SignoffProfile, SignoffRecord, SignoffSummary } from '../../shared/signoff';
+import type { RunConfigList, RunSettings } from '../../shared/run-settings';
+import type { OtpResult, OtpSettings, PhoneStatus } from '../../shared/otp';
 
 export class ApiError extends Error {
   constructor(
@@ -152,14 +154,20 @@ export async function downloadSignoffPdf(runId: string): Promise<void> {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-/** The printable report of a run; `print` opens the browser's print dialog. */
-export function printUrl(runId: string, print = false): string {
-  return `./${print ? '?print=1' : ''}#/print/${encodeURIComponent(runId)}`;
+/** The printable report of a run; its Print button opens the browser's print dialog. */
+export function printUrl(runId: string): string {
+  return `./#/print/${encodeURIComponent(runId)}`;
 }
 
 /** Stops the dashboard server; returns how to start it again. */
-export async function stopServer(): Promise<{ startCommand: string; runKeepsGoing: boolean }> {
-  return json<{ startCommand: string; runKeepsGoing: boolean }>(await post('/api/server/stop', {}));
+/** force: even while a command runs in the Terminal page (stopping ends it). */
+export async function stopServer(force = false): Promise<{ startCommand: string; runKeepsGoing: boolean }> {
+  return json<{ startCommand: string; runKeepsGoing: boolean }>(await post('/api/server/stop', { force }));
+}
+
+/** The dashboard's version and where it runs. */
+export async function getAbout(): Promise<AboutInfo> {
+  return json<AboutInfo>(await fetch('/api/about', { cache: 'no-store' }));
 }
 
 /** Playwright browsers running on this computer. */
@@ -167,14 +175,24 @@ export async function listBrowsers(): Promise<BrowserSession[]> {
   return json<BrowserSession[]>(await fetch('/api/browsers'));
 }
 
-/** Closes browsers left over after a run (pid and start time identify each). */
+/** Closes browsers not in use by the run in progress (pid and start time identify each). */
 export async function closeBrowsers(browsers: { pid: number; started: string }[]): Promise<number[]> {
   return (await json<{ closed: number[] }>(await post('/api/browsers/close', { browsers }))).closed;
 }
 
 /** Restarts the dashboard server; returns the old server's pid. */
-export async function restartServer(): Promise<{ pid: number; startCommand: string }> {
-  return json<{ pid: number; startCommand: string }>(await post('/api/server/restart', {}));
+/** force: even while a command runs in the Terminal page (restarting ends it). */
+export async function restartServer(force = false): Promise<{ pid: number; startCommand: string }> {
+  return json<{ pid: number; startCommand: string }>(await post('/api/server/restart', { force }));
+}
+
+/** The command running in the Terminal page's shell, or null. */
+export async function getTerminalBusy(): Promise<{ command: string } | null> {
+  try {
+    return (await json<{ busy: { command: string } | null }>(await fetch('/api/terminal/busy', { cache: 'no-store' }))).busy;
+  } catch {
+    return null; // an older server, or no project: nothing to guard
+  }
 }
 
 /** The server process that answers, or null while none does. */
@@ -237,12 +255,40 @@ export async function listClones(): Promise<ClonedRepo[]> {
 
 export interface EnvFileView {
   dir: string;
+  /** The env folder relative to the project folder ('' when it is the project folder). */
+  folder: string;
   file: string;
   exists: boolean;
   files: string[];
   git: { ignored: boolean; tracked: boolean } | null;
   /** run: shown in the Run dialog; null: cannot be. */
   entries: { key: string; length: number; blocked?: string; run: boolean | null }[];
+}
+
+export interface EnvFolders {
+  folder: string;
+  dir: string;
+  projectDir: string;
+  /** The env folder must be inside this folder (the project's repository). */
+  boundary: string;
+  suggestions: { folder: string; files: string[] }[];
+}
+
+export async function getEnvFolders(): Promise<EnvFolders> {
+  return json<EnvFolders>(await fetch('/api/env/folders', { cache: 'no-store' }));
+}
+
+/** Chooses the folder of the .env files (relative to the project folder, or absolute; '' = the project folder). */
+export async function setEnvFolder(folder: string): Promise<EnvFileView> {
+  return json<EnvFileView>(await post('/api/env/folder', { folder }));
+}
+
+export async function createEnvFile(file: string): Promise<EnvFileView> {
+  return json<EnvFileView>(await post('/api/env/file-create', { file }));
+}
+
+export async function deleteEnvFile(file: string): Promise<EnvFileView> {
+  return json<EnvFileView>(await post('/api/env/file-delete', { file }));
 }
 
 export async function getEnvFile(file: string): Promise<EnvFileView> {
@@ -272,9 +318,81 @@ export async function getEnvRunList(): Promise<{ file: string; key: string }[]> 
   return json<{ file: string; key: string }[]>(await fetch('/api/env/run-list', { cache: 'no-store' }));
 }
 
+/** The project's .env files (names only), for the Run dialog's .env file choice. */
+export async function getEnvFileNames(): Promise<string[]> {
+  return json<string[]>(await fetch('/api/env/files', { cache: 'no-store' }));
+}
+
 /** The terminal command for a Run dialog choice; reveal includes the masked values (for Copy). */
-export async function getRunCommand(request: RunRequest, reveal = false): Promise<{ command: string; secrets: number }> {
-  return json<{ command: string; secrets: number }>(await post('/api/runs/command', { request, reveal }));
+export interface RunCommandInfo {
+  command: string;
+  secrets: number;
+  /** Options a terminal run does not get (set by the dashboard's wrapper config). */
+  dashboardOnly: string[];
+}
+
+export async function getRunCommand(request: RunRequest, reveal = false): Promise<RunCommandInfo> {
+  return json<RunCommandInfo>(await post('/api/runs/command', { request, reveal }));
+}
+
+/* ---------- run settings ---------- */
+
+export async function getRunConfigs(): Promise<RunConfigList> {
+  return json<RunConfigList>(await fetch('/api/run-configs', { cache: 'no-store' }));
+}
+
+const configUrl = (name: string) => `/api/run-configs/${encodeURIComponent(name)}`;
+const send = (url: string, body?: unknown, method = 'POST') =>
+  fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
+
+/** Creates or replaces a run config. */
+export async function saveRunConfig(name: string, settings: RunSettings): Promise<RunConfigList> {
+  return json<RunConfigList>(await send(configUrl(name), settings, 'PUT'));
+}
+
+export async function deleteRunConfig(name: string): Promise<RunConfigList> {
+  return json<RunConfigList>(await send(configUrl(name), undefined, 'DELETE'));
+}
+
+export async function renameRunConfig(name: string, to: string): Promise<RunConfigList> {
+  return json<RunConfigList>(await send(`${configUrl(name)}/rename`, { to }));
+}
+
+/** Makes a run config the one Start all, Run failed, Run selected and the Run dialog use. */
+export async function activateRunConfig(name: string): Promise<RunConfigList> {
+  return json<RunConfigList>(await send(`${configUrl(name)}/activate`));
+}
+
+/* ---------- phone OTP ---------- */
+
+export async function getPhoneStatus(): Promise<PhoneStatus> {
+  return json<PhoneStatus>(await fetch('/api/phone', { cache: 'no-store' }));
+}
+
+export async function getOtpSettings(): Promise<OtpSettings> {
+  return json<OtpSettings>(await fetch('/api/otp-settings', { cache: 'no-store' }));
+}
+
+export async function saveOtpSettings(settings: OtpSettings): Promise<OtpSettings> {
+  return json<OtpSettings>(await send('/api/otp-settings', settings, 'PUT'));
+}
+
+/** Waits for the next OTP SMS with these settings; abort to stop waiting. */
+export async function waitForOtp(settings: OtpSettings, signal: AbortSignal): Promise<OtpResult> {
+  return json<OtpResult>(
+    await fetch('/api/phone/wait-otp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings), signal }),
+  );
+}
+
+/* ---------- terminal ---------- */
+
+export async function getTerminal(): Promise<TerminalInfo> {
+  return json<TerminalInfo>(await fetch('/api/terminal', { cache: 'no-store' }));
+}
+
+/** Ends the shell; the page then connects to a new one. */
+export async function restartTerminal(): Promise<TerminalInfo> {
+  return json<TerminalInfo>(await send('/api/terminal/restart', undefined));
 }
 
 /* ---------- project setup ---------- */
@@ -298,4 +416,40 @@ export async function getSetupJob(id: string): Promise<SetupJob> {
 
 export async function cancelSetupJob(id: string): Promise<void> {
   await json<unknown>(await post(`/api/setup/jobs/${encodeURIComponent(id)}/cancel`, {}));
+}
+
+/** The token for Live view's WebSocket. */
+export async function getLiveViewToken(): Promise<string> {
+  return (await json<{ token: string }>(await fetch('/api/live-view', { cache: 'no-store' }))).token;
+}
+
+/* ---------- Explorer Project ---------- */
+
+export interface FileEntry {
+  name: string;
+  path: string;
+  type: 'dir' | 'file';
+  size?: number;
+}
+
+export interface FileContent {
+  path: string;
+  content?: string;
+  unsupported?: 'binary' | 'too-large';
+  size: number;
+  mtimeMs: number;
+}
+
+/** A folder of the project (path relative to the project folder; '' is the folder itself). */
+export async function listFiles(path: string): Promise<{ root: string; entries: FileEntry[] }> {
+  return json<{ root: string; entries: FileEntry[] }>(await fetch(`/api/files?${new URLSearchParams({ path })}`, { cache: 'no-store' }));
+}
+
+export async function readFile(path: string): Promise<FileContent> {
+  return json<FileContent>(await fetch(`/api/files/read?${new URLSearchParams({ path })}`, { cache: 'no-store' }));
+}
+
+/** Saves a file. Refused with 409 when it changed on disk since baseMtimeMs, unless overwrite. */
+export async function saveFile(path: string, content: string, baseMtimeMs: number | undefined, overwrite = false): Promise<{ mtimeMs: number; size: number }> {
+  return json<{ mtimeMs: number; size: number }>(await post('/api/files/save', { path, content, baseMtimeMs, overwrite }));
 }

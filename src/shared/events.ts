@@ -51,6 +51,8 @@ export interface SafeUse {
   /** browserName, or the device preset's defaultBrowserType when browserName is not set. */
   browserName?: string;
   channel?: string;
+  /** The Playwright device preset the project uses (e.g. "Pixel 7", "Desktop Chrome"), matched by user agent. */
+  deviceName?: string;
   headless?: boolean;
   viewport?: { width: number; height: number } | null;
   deviceScaleFactor?: number;
@@ -145,6 +147,8 @@ export interface RunBeginEvent extends EventBase {
   platform: string;
   config: SafeConfig;
   tests: TestDescriptor[];
+  /** A dry run (`--list`): the tests are listed, none of them runs. */
+  dryRun?: boolean;
 }
 
 export interface TestBeginEvent extends EventBase {
@@ -254,6 +258,12 @@ export const ENV = {
   steps: 'PW_DASHBOARD_STEPS',
   /** The project's own config when the run uses the dashboard's wrapper config. */
   configFile: 'PW_DASHBOARD_CONFIG_FILE',
+  /** Set to 1 for a dry run started from the dashboard (`--list`). */
+  dryRun: 'PW_DASHBOARD_DRY_RUN',
+  /** Config and `use` overrides from Run settings and the Run dialog, as JSON ({ config, use }). */
+  overrides: 'PW_DASHBOARD_OVERRIDES',
+  /** Set to 1 when the run has Live view on: Chromium-based browsers open a debugging port. */
+  liveView: 'PW_DASHBOARD_LIVE_VIEW',
 } as const;
 
 /** Which steps the reporter records. */

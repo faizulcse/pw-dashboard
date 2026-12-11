@@ -176,6 +176,45 @@ export class RunManager extends EventEmitter<RunManagerEvents> {
     }
   }
 
+  /**
+   * A run started from the Terminal page: the dashboard writes its config and follows it; the terminal
+   * runs Playwright itself (process `pid`, which lives as long as the run) with the returned env.
+   */
+  adopt(args: string[], pid: number, env: Record<string, string>): { meta: RunMeta; wrapper: string; env: Record<string, string> } {
+    if (this.phase !== 'idle' || this.active) throw new ConflictError('a run is already in progress');
+    this.setPhase('starting');
+    const runId = newRunId();
+    try {
+      this.store.create(runId);
+      const wrapper = writeWrapper(this.project, this.store.outputDir(runId), this.store.reportDir(runId), this.reporterPath);
+      const meta: RunMeta = {
+        runId,
+        request: { terminal: args, ...(env[ENV.liveView] === '1' ? { options: { liveView: true } } : {}) },
+        args: ['playwright', 'test', '-c', '.pw-dashboard.config.ts', ...args],
+        pid,
+        startedAt: Date.now(),
+        outcome: 'running',
+      };
+      this.store.write(meta);
+      const active = this.attach(meta, 10);
+      // No child handle: watch the pid, as after a restart.
+      active.pidPoll = setInterval(() => {
+        if (!alive(pid)) void this.finalize(active, null, null);
+      }, 1000);
+      this.setPhase('running');
+      return {
+        meta,
+        wrapper,
+        env: { ...env, [ENV.eventsFile]: this.store.eventsFile(runId), [ENV.runId]: runId, [ENV.configFile]: this.project.configFile },
+      };
+    } catch (e) {
+      removeWrapper(this.project);
+      this.active = null;
+      this.setPhase('idle');
+      throw e;
+    }
+  }
+
   stop(graceSeconds?: number): RunMeta {
     const a = this.active;
     if (!a || (this.phase !== 'running' && this.phase !== 'stopping' && this.phase !== 'starting')) {

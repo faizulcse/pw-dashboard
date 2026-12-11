@@ -99,7 +99,7 @@ function CloseButton({ label, onClose, disabled }: { label: string; onClose: () 
   );
 }
 
-/** Playwright browsers on this computer; left-over ones can be closed. */
+/** Playwright browsers on this computer; any but those the run in progress uses can be closed. */
 export function BrowserSessions() {
   const c = useControl();
   const list = c.browsers;
@@ -120,7 +120,7 @@ export function BrowserSessions() {
             )}
           </span>
         }
-        subtitle="Playwright browsers running on this computer. A browser a run left open after it ended can be closed here; the others are only shown."
+        subtitle="Playwright browsers running on this computer. Any of them can be closed here, except those the run in progress uses."
         action={
           <div className="flex items-center gap-2">
             <Button variant="ghost" onClick={() => void c.refreshBrowsers()} aria-label="Refresh the browser list">
@@ -168,10 +168,10 @@ export function BrowserSessions() {
                   </td>
                   <td className="px-3 py-2 font-mono text-xs whitespace-nowrap text-ink-2">{b.runId?.replace(/^run-/, '') ?? '–'}</td>
                   <td className="px-3 py-2 text-right">
-                    {b.status === 'left-over' ? (
+                    {b.status !== 'in-run' ? (
                       <CloseButton label="Close" onClose={() => close([b])} />
                     ) : (
-                      <span className="text-xs text-ink-2" title={b.status === 'in-run' ? 'Stop the run to close it' : 'Not opened by a run of this dashboard'}>
+                      <span className="text-xs text-ink-2" title="Stop the run to close it">
                         –
                       </span>
                     )}

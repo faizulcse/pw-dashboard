@@ -1,8 +1,21 @@
-import { Check, CircleX, Eye, EyeOff, LoaderCircle, Pencil, Plus, ShieldAlert, Trash2, X } from 'lucide-react';
+import { Check, CircleX, Eye, EyeOff, FilePlus2, FolderOpen, LoaderCircle, Pencil, Plus, ShieldAlert, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ENV_KEY } from '../../shared/api';
-import { Button, Card, CardHeader, Input, Th } from '../components/ui';
-import { deleteEnvVar, getEnvFile, getEnvValue, setEnvRun, setEnvVar, type EnvFileView } from '../lib/api';
+import { cn } from '../lib/format';
+import { Button, Card, CopyButton, Input, Th } from '../components/ui';
+import {
+  createEnvFile,
+  deleteEnvFile,
+  deleteEnvVar,
+  getEnvFile,
+  getEnvFolders,
+  getEnvValue,
+  setEnvFolder,
+  setEnvRun,
+  setEnvVar,
+  type EnvFileView,
+  type EnvFolders,
+} from '../lib/api';
 
 const MASK = '••••••••••';
 const iconBtn =
@@ -289,12 +302,20 @@ function VariableRow({
 /** Environment variables of the project's .env file: add, reveal, edit, delete. */
 export function Environment({ projectDir }: { projectDir?: string }) {
   const [file, setFile] = useState('.env');
+  const [changeAsked, setChangeAsked] = useState(0);
+  const [folderPanel, setFolderPanel] = useState(false);
   const [view, setView] = useState<EnvFileView>();
   const [loadError, setLoadError] = useState<string>();
   const [error, setError] = useState<string>();
   const [newKey, setNewKey] = useState('');
   const [newValue, setNewValue] = useState('');
   const [adding, setAdding] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const closeAdd = () => {
+    setAddOpen(false);
+    setNewKey('');
+    setNewValue('');
+  };
   const [saved, setSaved] = useState<string>();
 
   const load = useCallback(() => {
@@ -317,8 +338,7 @@ export function Environment({ projectDir }: { projectDir?: string }) {
     setError(undefined);
     try {
       onSaved(await setEnvVar({ file, key: newKey.trim(), value: newValue, create: true }), `Added ${newKey.trim()} to ${file}.`);
-      setNewKey('');
-      setNewValue('');
+      closeAdd();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -343,89 +363,104 @@ export function Environment({ projectDir }: { projectDir?: string }) {
   const exists = view.entries.some((e) => e.key === newKey.trim());
   const unsafe = view.git && (view.git.tracked || !view.git.ignored);
 
+  const fullPath = `${view.dir}/${view.file}`;
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
+    <div className="max-w-4xl space-y-4">
       <Card>
-        <CardHeader
-          title="Environment variables"
-          subtitle={
-            <>
-              Stored in{' '}
-              <code className="font-mono">
-                {view.dir}/{view.file}
-              </code>
-              , which the project loads (process.loadEnvFile or dotenv). Runs from the dashboard and from a terminal both use it; values set
-              in the Run dialog override them for one run.
-            </>
-          }
-          action={
-            view.files.length > 1 ? (
-              <label className="flex items-center gap-2 text-xs text-ink-2">
-                File
-                <select
-                  value={file}
-                  onChange={(e) => setFile(e.target.value)}
-                  className="h-8 rounded-md border border-line bg-surface px-2 font-mono text-sm text-ink"
-                >
-                  {view.files.map((f) => (
-                    <option key={f} value={f}>
-                      {f}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : undefined
-          }
-        />
+        {/* The file: its full path, then the folder and file controls. */}
+        {/* The title on the left; the path row and the file row in one column, so they start at the same place. */}
+        <div className="flex items-start gap-2 border-b border-line px-4 py-3">
+          <div className="flex h-8 shrink-0 items-center gap-2">
+            <h2 className="text-sm font-semibold text-ink">Environment variables</h2>
+            <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-ink-2 tabular">{view.entries.length}</span>
+          </div>
+          <div className="min-w-0 flex-1 space-y-3">
+            <div className="flex items-center gap-2">
+              {/* Read-only: looks like a disabled field. The start is cut when too long, so the file name stays visible. */}
+              <div
+                className="flex h-8 min-w-0 flex-1 cursor-default items-center gap-2 rounded-md border border-line bg-surface-2 px-2.5 text-ink-3 select-all"
+                title={fullPath}
+                aria-label="File path"
+                aria-disabled="true"
+              >
+                <code className="min-w-0 flex-1 truncate text-left font-mono text-xs" dir="rtl">
+                  <bdi>{fullPath}</bdi>
+                </code>
+                {!view.exists && <span className="shrink-0 text-[11px] italic">not created yet</span>}
+              </div>
+              {!folderPanel && (
+                <Button size="sm" variant="ghost" onClick={() => setChangeAsked((n) => n + 1)} title="Change the folder of the .env files">
+                  <FolderOpen size={13} /> Change
+                </Button>
+              )}
+              <CopyButton text={fullPath} label="Copy" />
+            </div>
+            <FileBar
+              changeAsked={changeAsked}
+              onFolderPanel={setFolderPanel}
+              onAdd={addOpen ? undefined : () => setAddOpen(true)}
+              view={view}
+              file={file}
+              setFile={setFile}
+              onView={(v, note) => {
+                setFile(v.file);
+                onSaved(v, note);
+              }}
+              onError={setError}
+            />
+          </div>
+        </div>
 
-        <div className="space-y-3 px-4 pb-4">
+        <div className="space-y-3 p-4">
           {unsafe && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-md px-3 py-2 text-sm"
+              className="flex items-center gap-2 rounded-md px-3 py-1.5 text-xs"
               style={{ background: 'color-mix(in srgb, var(--st-flaky) 14%, transparent)' }}
             >
-              <ShieldAlert size={16} className="mt-0.5 shrink-0" style={{ color: 'var(--st-flaky)' }} />
-              <span>
-                {view.git?.tracked
-                  ? `${view.file} is tracked by git: values saved here end up in commits. Keep secrets out of it, or remove it from git and add it to .gitignore.`
-                  : `${view.file} is not in .gitignore: values saved here could be committed. Add ${view.file} to .gitignore.`}
-              </span>
+              <ShieldAlert size={14} className="shrink-0" style={{ color: 'var(--st-flaky)' }} />
+              {view.git?.tracked ? `${view.file} is tracked by git: saved values end up in commits.` : `${view.file} is not in .gitignore: saved values could be committed.`}
             </div>
           )}
 
-          {/* Add a new variable, above the table. */}
+          {/* Add a variable: the fields open from the Add variable button, next to Delete. */}
+          {addOpen && (
           <form
-            className="rounded-md border border-line bg-surface-2/50 p-3"
+            className="flex flex-wrap items-start gap-2"
             onSubmit={(e) => {
               e.preventDefault();
               if (!newKeyError && !exists && newKey.trim()) void add();
             }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') closeAdd();
+            }}
           >
-            <div className="mb-2 text-sm font-medium">Add new environment variable</div>
-            <div className="flex flex-wrap items-start gap-2">
-              <div className="w-full sm:w-64">
-                <Input
-                  value={newKey}
-                  onChange={(e) => setNewKey(e.target.value)}
-                  placeholder="NAME (e.g. BASE_URL)"
-                  aria-label="New variable name"
-                  spellCheck={false}
-                  autoComplete="off"
-                  className="w-full font-mono"
-                />
-                {(newKeyError || exists) && (
-                  <p className="mt-1 text-[11px]" style={{ color: 'var(--st-failed)' }}>
-                    {newKeyError ?? 'Already in the table: edit it there'}
-                  </p>
-                )}
-              </div>
-              <SecretInput value={newValue} onChange={setNewValue} label="New variable value" />
-              <Button type="submit" variant="default" disabled={!newKey.trim() || !!newKeyError || exists || adding}>
-                {adding ? <LoaderCircle size={14} className="animate-spin" /> : <Plus size={14} />} Add variable
-              </Button>
+            <div className="w-full sm:w-64">
+              <Input
+                value={newKey}
+                onChange={(e) => setNewKey(e.target.value)}
+                placeholder="NEW_VARIABLE"
+                aria-label="New variable name"
+                autoFocus
+                spellCheck={false}
+                autoComplete="off"
+                className="w-full font-mono"
+              />
+              {(newKeyError || exists) && (
+                <p className="mt-1 text-[11px]" style={{ color: 'var(--st-failed)' }}>
+                  {newKeyError ?? 'Already in the table: edit it there'}
+                </p>
+              )}
             </div>
+            <SecretInput value={newValue} onChange={setNewValue} label="New variable value" />
+            <Button type="submit" size="sm" variant="accent" className="h-8 px-3" disabled={!newKey.trim() || !!newKeyError || exists || adding}>
+              {adding ? <LoaderCircle size={14} className="animate-spin" /> : <Plus size={14} />} Add
+            </Button>
+            <Button type="button" size="sm" variant="ghost" className="h-8" onClick={closeAdd}>
+              Cancel
+            </Button>
           </form>
+          )}
 
           {error && (
             <div role="alert" className="flex items-start gap-2 text-sm" style={{ color: 'var(--st-failed)' }}>
@@ -447,7 +482,11 @@ export function Environment({ projectDir }: { projectDir?: string }) {
                 <tr className="border-b border-line bg-surface-2 text-left">
                   <Th className="w-[30%]">Key</Th>
                   <Th>Value</Th>
-                  <Th className="w-32">Run dialog</Th>
+                  <Th className="w-32">
+                    <span title="On: listed in the Run dialog, where a run can leave it out. Off: not listed; the project still loads it from its .env.">
+                      Run dialog
+                    </span>
+                  </Th>
                   <Th className="w-16">Reveal</Th>
                   <Th className="w-16">Edit</Th>
                   <Th className="w-24 text-right">Delete</Th>
@@ -460,18 +499,245 @@ export function Environment({ projectDir }: { projectDir?: string }) {
               </tbody>
             </table>
             {view.entries.length === 0 && (
-              <p className="px-4 py-6 text-center text-sm text-ink-2">
-                {view.exists ? `${view.file} has no variables yet.` : `There is no ${view.file} yet: adding a variable creates it.`}
-              </p>
+              <p className="px-4 py-6 text-center text-sm text-ink-2">{view.exists ? 'No variables yet.' : 'Add a variable to create this file.'}</p>
             )}
           </div>
-          <p className="text-xs text-ink-2">
-            {view.entries.length} variable{view.entries.length === 1 ? '' : 's'}. Comments and blank lines in the file are kept. Changes
-            apply to the next run. Enabled variables are listed in the Run dialog, where each run can leave them out (they are then empty
-            for that run); disabled ones are not listed, but the project still loads them from .env.
-          </p>
         </div>
       </Card>
     </div>
   );
+}
+
+/** The .env file shown and its folder: pick, create or delete a file, change the folder. */
+function FileBar({
+  changeAsked,
+  onFolderPanel,
+  onAdd,
+  view,
+  file,
+  setFile,
+  onView,
+  onError,
+}: {
+  /** Counts the Change button's clicks (the button sits in the path row): each opens the folder panel. */
+  changeAsked: number;
+  onFolderPanel: (open: boolean) => void;
+  /** Opens the add-a-variable fields; unset while they are open. */
+  onAdd?: () => void;
+  view: EnvFileView;
+  file: string;
+  setFile: (f: string) => void;
+  onView: (v: EnvFileView, note: string) => void;
+  onError: (e: string | undefined) => void;
+}) {
+  const [folders, setFolders] = useState<EnvFolders>();
+  const [folderDraft, setFolderDraft] = useState<string>();
+  const [newName, setNewName] = useState<string>();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setConfirmDelete(false), [file]);
+
+  const act = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    onError(undefined);
+    try {
+      await fn();
+    } catch (e) {
+      onError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const openFolders = () =>
+    act(async () => {
+      const f = await getEnvFolders();
+      setFolders(f);
+      setFolderDraft(f.dir);
+      setNewName(undefined);
+    });
+  const useFolder = (folder: string) =>
+    act(async () => {
+      const v = await setEnvFolder(folder);
+      setFolderDraft(undefined);
+      onView(v, `Folder: ${v.dir}`);
+    });
+  useEffect(() => {
+    if (changeAsked > 0) void openFolders();
+    // openFolders is remade each render; only a new click should open the panel.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [changeAsked]);
+  const panelOpen = folderDraft !== undefined;
+  useEffect(() => onFolderPanel(panelOpen), [panelOpen, onFolderPanel]);
+  const fullName = `.env${newName ? `.${newName}` : ''}`;
+  const nameOk = /^\.env(\.[A-Za-z0-9_.-]{1,40})?$/.test(fullName);
+  const taken = view.files.includes(fullName) && (fullName !== '.env' || view.exists);
+  const create = () =>
+    act(async () => {
+      const v = await createEnvFile(fullName);
+      setNewName(undefined);
+      onView(v, `Created ${fullName}.`);
+    });
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <select
+          value={file}
+          onChange={(e) => setFile(e.target.value)}
+          aria-label=".env file"
+          // Locked while its deletion is confirmed.
+          disabled={confirmDelete}
+          className="h-8 rounded-md border border-line bg-surface px-2 font-mono text-sm text-ink disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-ink-3"
+        >
+          {view.files.map((f) => (
+            <option key={f} value={f}>
+              {f}
+            </option>
+          ))}
+        </select>
+
+        {newName !== undefined ? (
+          <form
+            className="flex items-center gap-1.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (newName && nameOk && !taken) void create();
+            }}
+          >
+            <span className="font-mono text-sm text-ink-2">.env.</span>
+            <Input
+              value={newName}
+              onChange={(e) => setNewName(e.target.value.replace(/^\.?env\.?/, ''))}
+              placeholder="staging"
+              aria-label="New .env file name"
+              spellCheck={false}
+              autoFocus
+              className="h-8 w-36 font-mono"
+            />
+            <Button type="submit" size="sm" className="h-8" disabled={busy || !newName || !nameOk || taken}>
+              Create
+            </Button>
+            <Button type="button" size="sm" variant="ghost" className="h-8" onClick={() => setNewName(undefined)}>
+              Cancel
+            </Button>
+            {newName && (taken || !nameOk) && (
+              <span className="text-[11px]" style={{ color: 'var(--st-failed)' }}>
+                {taken ? 'Already exists' : 'Letters, digits, . - _'}
+              </span>
+            )}
+          </form>
+        ) : confirmDelete ? (
+          <span className="flex items-center gap-1.5 text-xs">
+            <span>
+              Delete{' '}
+              <code
+                aria-disabled="true"
+                className="cursor-default rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-ink-3"
+              >
+                {file}
+              </code>
+              {view.entries.length ? ` (${view.entries.length} variable${view.entries.length === 1 ? '' : 's'})` : ''}?
+            </span>
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={busy}
+              onClick={() =>
+                void act(async () => {
+                  const v = await deleteEnvFile(file);
+                  setConfirmDelete(false);
+                  onView(v, `Deleted ${file}.`);
+                })
+              }
+            >
+              Delete
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>
+              Cancel
+            </Button>
+          </span>
+        ) : (
+          <>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => setNewName('')} title="Create a .env file in this folder">
+              <FilePlus2 size={13} /> New
+            </Button>
+            <Button size="sm" variant="ghost" disabled={busy || !view.exists} onClick={() => setConfirmDelete(true)} title={view.exists ? `Delete ${file}` : `${file} does not exist`}>
+              <Trash2 size={13} /> Delete
+            </Button>
+            {onAdd && (
+              <Button size="sm" variant="accent" onClick={onAdd} title={`Add a variable to ${file}`}>
+                <Plus size={13} /> Add variable
+              </Button>
+            )}
+          </>
+        )}
+      </div>
+
+      {folderDraft !== undefined && folders && (
+        <div className="space-y-2 rounded-md bg-surface-2/60 p-2">
+          <form
+            className="flex flex-wrap gap-1.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void useFolder(folderDraft);
+            }}
+          >
+            <Input
+              value={folderDraft}
+              onChange={(e) => setFolderDraft(e.target.value)}
+              placeholder={`A folder inside ${folders.boundary}`}
+              aria-label="Env folder"
+              title={`Full path, or relative to ${folders.projectDir}. Must be inside ${folders.boundary}.`}
+              spellCheck={false}
+              autoFocus
+              className="h-8 min-w-0 flex-1 font-mono text-xs"
+            />
+            <Button type="submit" size="sm" className="h-8" disabled={busy}>
+              Use
+            </Button>
+            <Button type="button" size="sm" className="h-8" disabled={busy} onClick={() => void useFolder('')}>
+              Project folder
+            </Button>
+            <Button type="button" size="sm" variant="ghost" className="h-8" onClick={() => setFolderDraft(undefined)}>
+              Cancel
+            </Button>
+          </form>
+          {folders.suggestions.length > 0 && (
+            <ul className="max-h-40 overflow-auto">
+              {folders.suggestions.map((f) => {
+                const dir = f.folder ? `${folders.projectDir}/${f.folder}` : folders.projectDir;
+                return (
+                  <li key={f.folder}>
+                    <button
+                      type="button"
+                      onClick={() => void useFolder(f.folder)}
+                      title={dir}
+                      className={cn(
+                        'flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs hover:bg-surface',
+                        f.folder === folders.folder && 'bg-surface font-medium',
+                      )}
+                    >
+                      <FolderOpen size={13} className="shrink-0 text-accent-ink" />
+                      <code className="min-w-0 truncate font-mono">{normalize(dir)}</code>
+                      <span className="ml-auto shrink-0 font-mono text-ink-2">{f.files.join(' ')}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** /a/b/../c as /a/c, for showing a folder's full path. */
+function normalize(p: string): string {
+  const out: string[] = [];
+  for (const part of p.split('/')) {
+    if (part === '..') out.pop();
+    else if (part !== '.' && (part || !out.length)) out.push(part);
+  }
+  return out.join('/') || '/';
 }

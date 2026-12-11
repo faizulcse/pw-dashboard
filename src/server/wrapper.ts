@@ -8,7 +8,16 @@
  *   screenshots, videos and traces;
  * - reporters: the project's reporters are kept; an html reporter writes to
  *   this run's folder (one is added if the project has none); the pw-dashboard
- *   reporter is appended.
+ *   reporter is appended;
+ * - slow motion: when the run asks for it (PW_DASHBOARD_SLOW_MO), every
+ *   project's launchOptions.slowMo, over what the config sets;
+ * - Live view (PW_DASHBOARD_LIVE_VIEW): every Chromium-based project's browser
+ *   gets --remote-debugging-port=0 (a random port on 127.0.0.1) and a marker
+ *   naming the run and the worker, so the dashboard can find it and stream
+ *   its page;
+ * - Run settings / Run dialog options without a CLI flag (PW_DASHBOARD_OVERRIDES):
+ *   config keys on the config (fullyParallel and ignoreSnapshots on every
+ *   project too), `use` keys in the config's and every project's `use`.
  *
  * It is listed in .git/info/exclude (never .gitignore) and removed when the
  * run ends.
@@ -43,10 +52,50 @@ const reporters = list(config.reporter).map((r: any[]) =>
 );
 if (!reporters.some((r: any[]) => r[0] === 'html')) reporters.push(['html', { outputFolder: RUN_REPORT, open: 'never' }]);
 
+// Slow motion chosen in the dashboard (the runner and every worker read it: they share the env).
+const SLOW_MO = Number(process.env.PW_DASHBOARD_SLOW_MO) || 0;
+const slow = (use: any) => (SLOW_MO ? { ...use, launchOptions: { ...use?.launchOptions, slowMo: SLOW_MO } } : use);
+
+// Options chosen in Run settings or the Run dialog that have no CLI flag.
+let OVERRIDES: { config?: Record<string, unknown>; use?: Record<string, unknown> } = {};
+try {
+  OVERRIDES = JSON.parse(process.env.PW_DASHBOARD_OVERRIDES || '{}');
+} catch {
+  // not set by the dashboard: no overrides
+}
+const CONFIG_O = OVERRIDES.config ?? {};
+const USE_O = OVERRIDES.use ?? {};
+const PROJECT_O = Object.fromEntries(Object.entries(CONFIG_O).filter(([k]) => k === 'fullyParallel' || k === 'ignoreSnapshots'));
+// Live view: the config is loaded again in every worker, where TEST_WORKER_INDEX names the worker.
+const LIVE = process.env.PW_DASHBOARD_LIVE_VIEW === '1';
+const LIVE_MARK = \`--pw-dashboard-live=\${process.env.PW_DASHBOARD_RUN_ID}.\${process.env.TEST_WORKER_INDEX ?? 'main'}\`;
+// \`use\` is a project's, \`inherited\` the config's; Playwright takes launchOptions whole from the nearer one.
+const live = (use: any, inherited?: any) => {
+  const merged = { ...inherited, ...use };
+  const browser = merged.browserName ?? merged.defaultBrowserType ?? 'chromium';
+  if (!LIVE || browser !== 'chromium') return use;
+  const launch = merged.launchOptions ?? {};
+  return { ...use, launchOptions: { ...launch, args: [...(launch.args ?? []), '--remote-debugging-port=0', LIVE_MARK] } };
+};
+
+const tunesUse = SLOW_MO > 0 || Object.keys(USE_O).length > 0 || LIVE;
+const tune = (use: any) => slow(Object.keys(USE_O).length ? { ...use, ...USE_O } : use);
+const configUse = tune(config.use);
+
 export default {
   ...config,
+  ...CONFIG_O,
   outputDir: RUN_OUTPUT,
-  ...(config.projects ? { projects: config.projects.map(({ outputDir, ...p }: any) => p) } : {}),
+  ...(tunesUse ? { use: config.projects ? configUse : live(configUse) } : {}),
+  ...(config.projects
+    ? {
+        projects: config.projects.map(({ outputDir, ...p }: any) => ({
+          ...p,
+          ...PROJECT_O,
+          ...(tunesUse ? { use: live(tune(p.use), configUse) } : {}),
+        })),
+      }
+    : {}),
   reporter: [...reporters, [MONITOR_REPORTER]],
 };
 `;
