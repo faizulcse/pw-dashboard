@@ -32,6 +32,9 @@ import { RUN_ID, isInside } from './store';
 import { readEvents } from './tail';
 import { currentEnvironment } from './environment';
 import { RequestError, validateRunRequest } from './validate';
+import { OTP_ENV, OtpSettingsError, validateOtpSettings } from '../shared/otp';
+import { phoneStatus, smsMark, waitForSms } from '../otp';
+import { readOtpSettings, writeOtpSettings } from './otp';
 import { PdfError, readProfile, readRecord, renderPdf, writeProfile, writeRecord } from './signoff';
 import { runCommand } from './command';
 import { EnvFileError, EnvFiles } from './envfile';
@@ -409,6 +412,9 @@ export function createApp(opts: AppOptions): express.Express {
     run.request = { ...run.request, runConfig: configName };
     // Lowest first: the chosen .env file, then the ticked .env variables, then the dialog's own rows and ENVIRONMENT.
     run.env = { ...whole?.env, ...picked.env, ...run.env };
+    // The Phone OTP settings, for pw-dashboard/otp in the tests.
+    const otp = readOtpSettings(ws.project);
+    if (Object.keys(otp).length) run.env[OTP_ENV] = JSON.stringify(otp);
     if (picked.choices.length) run.request = { ...run.request, fileEnv: picked.choices };
     if (whole) run.request = { ...run.request, envFile: whole.name };
     return { run, picked: { ...picked, file: whole } };
@@ -502,6 +508,40 @@ export function createApp(opts: AppOptions): express.Express {
     '/api/run-configs/:name/activate',
     configRoute((req) => activateRunConfig(ws.project, paramName(req))),
   );
+
+  /* ---------- phone OTP: an Android phone on USB, read through adb ---------- */
+
+  app.get('/api/otp-settings', (_req, res) => void res.json(readOtpSettings(ws.project)));
+  app.put('/api/otp-settings', (req, res) => {
+    try {
+      const settings = validateOtpSettings(req.body);
+      writeOtpSettings(ws.project, settings);
+      res.json(settings);
+    } catch (e) {
+      res.status(e instanceof OtpSettingsError ? 400 : 500).json({ error: (e as Error).message });
+    }
+  });
+  app.get('/api/phone', async (_req, res) => {
+    res.json(await phoneStatus(readOtpSettings(ws.project).adbPath));
+  });
+  // Waits for the next OTP with the given settings (the page's form, saved or not). Ends when the page goes away.
+  app.post('/api/phone/wait-otp', async (req, res) => {
+    let settings;
+    try {
+      settings = validateOtpSettings(req.body ?? {});
+    } catch (e) {
+      return void res.status(400).json({ error: (e as Error).message });
+    }
+    const stop = new AbortController();
+    res.on('close', () => stop.abort());
+    try {
+      const mark = await smsMark(settings);
+      const { code, sms } = await waitForSms(mark, settings, stop.signal);
+      res.json({ code, sender: sms.sender, receivedAt: sms.date });
+    } catch (e) {
+      if (!stop.signal.aborted) res.status(409).json({ error: (e as Error).message });
+    }
+  });
 
   /* ---------- go-live sign-off ---------- */
 

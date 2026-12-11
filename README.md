@@ -29,6 +29,7 @@ config, and runs on your computer only (`http://127.0.0.1:4500`).
   - [Environment variables](#environment-variables)
   - [Test data](#test-data)
   - [Run settings](#run-settings)
+  - [Phone OTP](#phone-otp)
   - [Go-live sign-off](#go-live-sign-off)
   - [Project setup](#project-setup)
   - [Projects from GitHub](#projects-from-github)
@@ -107,6 +108,7 @@ background. If one is already running on the port, `start` just opens it.
 | **Sign-off report**   | Every run with its sign-off, and the project's sign-off defaults                                                        |
 | **Configuration**     | The configuration the run used                                                                                          |
 | **Run settings**      | [Defaults](#run-settings) for runs from the dashboard, and which options the Run tests dialog shows                     |
+| **Phone OTP**         | Read [SMS one-time codes](#phone-otp) from an Android phone on USB in tests                                             |
 | **Environment**       | The project's `.env` files                                                                                              |
 | **Project setup**     | Change the project, install dependencies and browsers, create or clone a project                                        |
 | **Settings**          | Theme, replay, the recorded-run banner, the stop grace period                                                           |
@@ -280,6 +282,44 @@ last save here; **Reset** in the dialog goes back to the defaults. **Save**
 keeps the settings for the project (in the data folder); **Reset to config**
 clears every default and shows the usual dialog. A stored run keeps the
 options it used, defaults included.
+
+### Phone OTP
+
+Tests can read a one-time code from the SMS inbox of an **Android phone**
+plugged into the machine that runs them, with USB debugging on. It needs
+`adb` (Android platform-tools) and pw-dashboard installed in the test
+project (`npm install --save-dev pw-dashboard`).
+
+```ts
+import { receiveOtp } from 'pw-dashboard/otp';
+
+// Notes the newest SMS, clicks, then waits for a newer one and returns its code.
+const otp = await receiveOtp(() => page.getByRole('button', { name: 'Send code' }).click());
+await page.getByLabel('OTP').fill(otp);
+```
+
+The **Phone OTP** page shows whether adb and the phone are ready and lets
+adb read the SMS inbox, and keeps the settings every dashboard run gets
+(as JSON in `PW_DASHBOARD_OTP`; the Command section includes it):
+
+| Setting | Default |
+|---|---|
+| Phone | the only connected phone (an adb serial when several are plugged in) |
+| Sender contains | any sender; one or more, comma-separated, any case |
+| Message contains | any message |
+| Code pattern | `\b(\d{4,8})\b`: the first 4–8 digit number (the first group is the code) |
+| Timeout | 60 s |
+| Check every | 1500 ms |
+| adb path | found on `PATH`, `ANDROID_HOME`, `ANDROID_SDK_ROOT` or the usual SDK folders |
+
+Options passed to `receiveOtp(send, options)` win over them; for more
+control use `smsMark()` and `waitForOtp(mark, options)`. **Wait for the next
+OTP** on the page tries the settings without a test.
+
+- One phone serves one test at a time: tests on other workers wait for it.
+- Message text is never logged; the code is filled like any value, so it
+  shows in traces and reports.
+- iPhones cannot be read over USB.
 
 ### Go-live sign-off
 

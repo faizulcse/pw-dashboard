@@ -28,6 +28,15 @@
   "bin": {
     "pw-dashboard": "scripts/pw-dashboard.mjs"
   },
+  "exports": {
+    "./otp": {
+      "types": "./dist/types/otp/index.d.ts",
+      "default": "./dist/otp.cjs"
+    },
+    "./package.json": "./package.json",
+    "./dist/*": "./dist/*",
+    "./scripts/*": "./scripts/*"
+  },
   "files": [
     "dist",
     "scripts",
@@ -45,8 +54,9 @@
   "scripts": {
     "dev": "vite",
     "serve": "node dist/server.cjs --project sample-suite",
-    "build": "npm run clean && npm run build:reporter && npm run build:server && npm run build:web",
+    "build": "npm run clean && npm run build:reporter && npm run build:otp && npm run build:server && npm run build:web",
     "build:reporter": "esbuild src/reporter/index.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/reporter.cjs --log-level=warning",
+    "build:otp": "esbuild src/otp/index.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/otp.cjs --log-level=warning && tsc -p tsconfig.otp.json",
     "build:server": "esbuild src/server/index.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/server.cjs --log-level=warning",
     "build:web": "vite build",
     "preview": "vite preview",

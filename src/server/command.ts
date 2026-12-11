@@ -7,6 +7,7 @@ import path from 'node:path';
 import { TEST_DATA_ENV } from '../shared/api';
 import { RUN_OPTIONS, showOption } from '../shared/run-settings';
 import type { FileEnvChoice } from './envfile';
+import { OTP_ENV } from '../shared/otp';
 import type { ValidatedRun } from './validate';
 
 const DEFAULT_CONFIG = /^playwright\.config\.(ts|js|mjs|cjs|mts|cts)$/;
@@ -50,6 +51,7 @@ export function runCommand(
   for (const k of run.request.envKeys ?? []) vars.set(k, [run.env[k] ?? '', true]);
   // Test data is not secret: shown as it is.
   if (run.env[TEST_DATA_ENV] !== undefined) vars.set(TEST_DATA_ENV, [run.env[TEST_DATA_ENV], false]);
+  if (run.env[OTP_ENV] !== undefined) vars.set(OTP_ENV, [run.env[OTP_ENV], false]);
   if (run.request.environment) {
     vars.set('TEST_ENV', [run.request.environment, false]);
     vars.set('ENVIRONMENT', [run.request.environment, false]);

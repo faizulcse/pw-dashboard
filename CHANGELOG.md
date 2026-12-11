@@ -4,6 +4,12 @@
 
 ### Added
 
+- **Phone OTP**: tests read one-time codes from the SMS inbox of an Android
+  phone on USB through adb, with `receiveOtp` from `pw-dashboard/otp`
+  (also `smsMark`, `waitForOtp`). A new page shows the phone's status,
+  keeps the settings runs get (sender, message text, code pattern,
+  timeout, phone, adb path) and tries them with **Wait for the next OTP**.
+  One test uses a phone at a time. The package now has an `exports` map.
 - **Run configs** on the Run settings page: named sets of defaults
   (default, smoke, sanity, regression, parallel to start with), one file
   each in the data folder. Add, rename, copy, delete and save them; the

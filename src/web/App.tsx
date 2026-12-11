@@ -18,6 +18,7 @@ import {
   Settings as SettingsIcon,
   SlidersHorizontal,
   Settings2,
+  Smartphone,
   Sun,
   TriangleAlert,
   Variable,
@@ -28,6 +29,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AboutInfo, Discovery, RunMeta, RunRequest } from '../shared/api';
 import { SignoffDialog } from './components/Signoff';
 import { RunSettingsPage } from './pages/RunSettingsPage';
+import { PhoneOtpPage } from './pages/PhoneOtpPage';
 import { RunDialog, StopDialog } from './components/RunControls';
 import { TestDetail } from './components/TestDetail';
 import { Button, CopyButton, Dialog, Empty, PhaseBadge, Segmented, Select } from './components/ui';
@@ -69,6 +71,7 @@ const NAV: { id: PageId; label: string; icon: typeof Activity }[] = [
   { id: 'signoff', label: 'Sign-off report', icon: FileCheck2 },
   { id: 'config', label: 'Configuration', icon: SlidersHorizontal },
   { id: 'runsettings', label: 'Run settings', icon: Settings2 },
+  { id: 'phone', label: 'Phone OTP', icon: Smartphone },
   { id: 'environment', label: 'Environment', icon: Variable },
   { id: 'setup', label: 'Project setup', icon: Wrench },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
@@ -547,6 +550,8 @@ export function App() {
               <About about={about.info} error={about.error} />
             ) : route.page === 'runsettings' ? (
               <RunSettingsPage />
+            ) : route.page === 'phone' ? (
+              <PhoneOtpPage />
             ) : route.page === 'environment' ? (
               <Environment projectDir={server.status?.project.dir} />
             ) : route.page === 'setup' ? (

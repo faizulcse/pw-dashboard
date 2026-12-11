@@ -2,6 +2,7 @@ import type { AboutInfo, BrowserSession, ClonedRepo, Discovery, EnvironmentInfo,
 import type { MonitorEvent } from '../../shared/events';
 import type { Decision, SignoffProfile, SignoffRecord, SignoffSummary } from '../../shared/signoff';
 import type { RunConfigList, RunSettings } from '../../shared/run-settings';
+import type { OtpResult, OtpSettings, PhoneStatus } from '../../shared/otp';
 
 export class ApiError extends Error {
   constructor(
@@ -321,6 +322,27 @@ export async function renameRunConfig(name: string, to: string): Promise<RunConf
 /** Makes a run config the one Start all, Run failed, Run selected and the Run dialog use. */
 export async function activateRunConfig(name: string): Promise<RunConfigList> {
   return json<RunConfigList>(await send(`${configUrl(name)}/activate`));
+}
+
+/* ---------- phone OTP ---------- */
+
+export async function getPhoneStatus(): Promise<PhoneStatus> {
+  return json<PhoneStatus>(await fetch('/api/phone', { cache: 'no-store' }));
+}
+
+export async function getOtpSettings(): Promise<OtpSettings> {
+  return json<OtpSettings>(await fetch('/api/otp-settings', { cache: 'no-store' }));
+}
+
+export async function saveOtpSettings(settings: OtpSettings): Promise<OtpSettings> {
+  return json<OtpSettings>(await send('/api/otp-settings', settings, 'PUT'));
+}
+
+/** Waits for the next OTP SMS with these settings; abort to stop waiting. */
+export async function waitForOtp(settings: OtpSettings, signal: AbortSignal): Promise<OtpResult> {
+  return json<OtpResult>(
+    await fetch('/api/phone/wait-otp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings), signal }),
+  );
 }
 
 /* ---------- project setup ---------- */
