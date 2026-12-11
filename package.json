@@ -54,9 +54,10 @@
   "scripts": {
     "dev": "vite",
     "serve": "node dist/server.cjs --project sample-suite",
-    "build": "npm run clean && npm run build:reporter && npm run build:otp && npm run build:server && npm run build:web",
+    "build": "npm run clean && npm run build:reporter && npm run build:otp && npm run build:terminal-run && npm run build:server && npm run build:web",
     "build:reporter": "esbuild src/reporter/index.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/reporter.cjs --log-level=warning",
     "build:otp": "esbuild src/otp/index.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/otp.cjs --log-level=warning && tsc -p tsconfig.otp.json",
+    "build:terminal-run": "esbuild src/terminal-run/index.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/terminal-run.cjs --log-level=warning",
     "build:server": "esbuild src/server/index.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/server.cjs --external:node-pty --external:bufferutil --external:utf-8-validate --log-level=warning",
     "build:web": "vite build",
     "preview": "vite preview",

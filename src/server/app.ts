@@ -549,6 +549,30 @@ export function createApp(opts: AppOptions): express.Express {
   /* ---------- terminal: a sandboxed shell in the project (the WebSocket is in index.ts) ---------- */
 
   app.get('/api/terminal', (_req, res) => void res.json(opts.terminal.info()));
+  // `npx playwright test` typed in the Terminal page: the dashboard follows the run (see terminal-run).
+  app.post('/api/terminal/runs', (req, res) => {
+    const body = (req.body ?? {}) as { token?: unknown; args?: unknown; cwd?: unknown; pid?: unknown };
+    if (!opts.terminal.checkToken(body.token)) return void res.status(403).json({ error: 'only the Terminal page can start these' });
+    if (!ws.ready) return void res.status(409).json({ error: 'no project is open in the dashboard' });
+    const args = body.args;
+    if (!Array.isArray(args) || args.length > 200 || args.some((a) => typeof a !== 'string' || a.length > 2000 || a.includes('\0'))) {
+      return void res.status(400).json({ error: 'args must be a list of strings' });
+    }
+    const pid = Number(body.pid);
+    if (!Number.isInteger(pid) || pid <= 1) return void res.status(400).json({ error: 'pid must be a process id' });
+    const project = ws.project;
+    const rel = typeof body.cwd === 'string' ? path.relative(project.dir, body.cwd) : '..';
+    if (rel.startsWith('..') || path.isAbsolute(rel)) {
+      return void res.status(409).json({ error: `you are outside the dashboard's project (${project.dir})` });
+    }
+    try {
+      const otp = readOtpSettings(project);
+      const started = ws.manager.adopt(args as string[], pid, Object.keys(otp).length ? { [OTP_ENV]: JSON.stringify(otp) } : {});
+      res.json({ runId: started.meta.runId, cli: project.cli, wrapper: started.wrapper, env: started.env });
+    } catch (e) {
+      res.status(e instanceof ConflictError ? 409 : 500).json({ error: e instanceof ConflictError ? 'a dashboard run is already in progress' : (e as Error).message });
+    }
+  });
   app.post('/api/terminal/restart', (_req, res) => {
     opts.terminal.restart();
     res.json(opts.terminal.info());

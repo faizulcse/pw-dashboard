@@ -6,10 +6,14 @@
 
 - **Terminal** page: a zsh shell in the project, for example for the
   `claude` CLI, in a macOS sandbox that only lets it use the project, the
-  pw-dashboard folder and the tool folders a shell and Claude Code need.
+  pw-dashboard folder and the tool folders a shell and Claude Code need
+  (for a project in a monorepo, the whole repository).
   The session keeps running across pages; **New shell** starts a fresh
   one. The WebSocket accepts only the dashboard page (host, origin and a
   per-server token). Needs macOS and the optional dependency `node-pty`.
+  `npx playwright test` (and the pnpm and yarn forms) typed there inside
+  the project shows live in the dashboard and in its history, with its
+  output in the terminal.
 - **Phone OTP**: tests read one-time codes from the SMS inbox of an Android
   phone on USB through adb, with `receiveOtp` from `pw-dashboard/otp`
   (also `smsMark`, `waitForOtp`). A new page shows the phone's status,

@@ -56,6 +56,8 @@ export interface RunRequest {
   testData?: TestDataRow[];
   /** The run config (Run settings page) whose defaults apply; the active one when missing. */
   runConfig?: string;
+  /** For a run started from the Terminal page: the arguments typed after `playwright test`. */
+  terminal?: string[];
   /** Seconds between the stop signal and killing the runner (1–120). */
   stopGraceSeconds?: number;
 }

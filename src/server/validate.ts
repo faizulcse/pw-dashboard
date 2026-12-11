@@ -74,6 +74,8 @@ const KNOWN = new Set([
   'env',
   'testData',
   'stopGraceSeconds',
+  // A stored terminal run's arguments: kept with the run, never used to start one.
+  'terminal',
 ]);
 
 /**

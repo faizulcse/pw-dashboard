@@ -106,12 +106,16 @@ export class Terminal {
     const readOnly = ['.nvm', '.volta', '.fnm', '.android', '.gitconfig', 'Library/Android', 'Library/Keychains', 'Library/pnpm']
       .map((d) => path.join(home, d))
       .concat(this.dataRoot);
+    // A project inside a monorepo needs the whole repository: its packages (and npx playwright) are in the root node_modules.
+    const repo = repoRoot(project.dir);
+    const own = repo ?? project.dir;
     return {
       cwd: project.dir,
-      readWrite: [project.dir, this.appDir, ...tools],
+      // project.dataDir: a terminal run writes its results, report and events there.
+      readWrite: [own, this.appDir, project.dataDir, ...tools],
       readOnly,
       prefixes: [path.join(home, '.claude.json')],
-      shown: [project.dir, this.appDir],
+      shown: [own, this.appDir],
     };
   }
 
@@ -138,9 +142,18 @@ export class Terminal {
     const f = this.folders();
     const env: Record<string, string> = {};
     for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !k.startsWith('PW_DASHBOARD_')) env[k] = v;
-    Object.assign(env, { TERM: 'xterm-256color', COLORTERM: 'truecolor', PROMPT: '%F{cyan}%~%f %# ', PW_DASHBOARD_TERMINAL: '1' });
-    // zsh -f: no ~/.zshrc (outside the sandbox); PATH comes from the dashboard's own environment.
-    const proc = pty.spawn(SANDBOX_EXEC, ['-p', sandboxProfile(f.readWrite, f.readOnly, f.prefixes), '/bin/zsh', '-f', '-i'], {
+    Object.assign(env, {
+      TERM: 'xterm-256color',
+      COLORTERM: 'truecolor',
+      // Our own startup file (yours, ~/.zshrc, is outside the sandbox); PATH comes from the dashboard's environment.
+      ZDOTDIR: this.writeRc(),
+      PW_DASHBOARD_TERMINAL: '1',
+      // For terminal-run: `npx playwright test` reports to this dashboard.
+      PW_DASHBOARD_URL: `http://127.0.0.1:${this.port}`,
+      PW_DASHBOARD_TERMINAL_TOKEN: this.token,
+      PW_DASHBOARD_NODE: process.execPath,
+    });
+    const proc = pty.spawn(SANDBOX_EXEC, ['-p', sandboxProfile(f.readWrite, f.readOnly, f.prefixes), '/bin/zsh', '-i'], {
       name: 'xterm-256color',
       cols,
       rows,
@@ -157,6 +170,41 @@ export class Terminal {
       session.exited = exitCode;
       this.send({ type: 'exit', code: exitCode });
     });
+  }
+
+  /** The token terminal-run sends with a terminal run. */
+  checkToken(token: unknown): boolean {
+    return typeof token === 'string' && token.length === this.token.length && crypto.timingSafeEqual(Buffer.from(token), Buffer.from(this.token));
+  }
+
+  /**
+   * The shell's startup folder (ZDOTDIR) in the data folder, which the sandbox lets it read: a prompt, no
+   * history file, and `playwright test` through npx, pnpm or yarn sent through terminal-run, so the run
+   * shows live in the dashboard.
+   */
+  private writeRc(): string {
+    const dir = path.join(this.dataRoot, 'terminal');
+    const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
+    const helper = q(path.join(this.appDir, 'dist', 'terminal-run.cjs'));
+    const rc = [
+      '# Written by pw-dashboard for its Terminal page; rewritten on every new shell.',
+      "PROMPT='%F{cyan}%~%f %# '",
+      'unset HISTFILE',
+      'HISTSIZE=5000',
+      'setopt interactive_comments',
+      `_pw_dashboard_run() { "$PW_DASHBOARD_NODE" ${helper} "$@"; }`,
+      'npx() { if [[ "$1" == playwright && "$2" == test ]]; then shift 2; _pw_dashboard_run "$@"; else command npx "$@"; fi; }',
+      'pnpm() {',
+      '  if [[ "$1" == exec && "$2" == playwright && "$3" == test ]]; then shift 3; _pw_dashboard_run "$@";',
+      '  elif [[ "$1" == playwright && "$2" == test ]]; then shift 2; _pw_dashboard_run "$@";',
+      '  else command pnpm "$@"; fi;',
+      '}',
+      'yarn() { if [[ "$1" == playwright && "$2" == test ]]; then shift 2; _pw_dashboard_run "$@"; else command yarn "$@"; fi; }',
+      '',
+    ].join('\n');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, '.zshrc'), rc);
+    return dir;
   }
 
   /** Ends the session; the next connection starts a new one. */
@@ -224,6 +272,24 @@ export class Terminal {
     });
     ws.on('close', () => this.clients.delete(ws));
   }
+}
+
+/**
+ * The repository the project is in: the nearest folder at or above it with .git, pnpm-workspace.yaml,
+ * lerna.json, nx.json or turbo.json. Never the home folder or above it; undefined when there is none.
+ */
+export function repoRoot(dir: string): string | undefined {
+  const home = os.homedir();
+  const markers = ['.git', 'pnpm-workspace.yaml', 'lerna.json', 'nx.json', 'turbo.json'];
+  let found: string | undefined;
+  for (let d = path.resolve(dir); d !== path.dirname(d) && d !== home && d.startsWith(home + path.sep); d = path.dirname(d)) {
+    if (markers.some((m) => fs.existsSync(path.join(d, m)))) {
+      found = d;
+      // .git marks the top; a workspace file may sit below another one, so keep looking up to the .git.
+      if (fs.existsSync(path.join(d, '.git'))) break;
+    }
+  }
+  return found;
 }
 
 function clamp(n: number, min: number, max: number, fallback: number): number {

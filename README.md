@@ -334,7 +334,11 @@ run `claude` (Claude Code) next to the dashboard. It runs in a **macOS
 sandbox** (`sandbox-exec`): files under `/Users` and `/Volumes` are refused
 except
 
-- the project and the pw-dashboard app folder (read and write);
+- the project and the pw-dashboard app folder (read and write). A project
+  inside a repository or monorepo gets the whole repository (the nearest
+  folder above it with `.git` or a workspace file such as
+  `pnpm-workspace.yaml`), since its packages are in the root
+  `node_modules`;
 - the folders the shell and Claude Code need: `~/.claude`, `~/.claude.json`,
   `~/.local`, `~/.npm`, `~/.cache`, `~/.config`, package manager stores and
   `~/Library/Caches` (read and write), and node version managers,
@@ -347,6 +351,18 @@ shell starts with `zsh -f` (your `~/.zshrc` is outside the sandbox) and the
 dashboard's `PATH`. It keeps running while you use other pages; **New shell**
 starts a fresh one. Only the dashboard page can connect to it: the
 WebSocket checks the host, the origin and a per-server token.
+
+**Runs from the terminal show live.** In this terminal, `npx playwright test`
+(also `pnpm exec playwright test`, `pnpm playwright test` and `yarn playwright
+test`) inside the project goes through the dashboard: it shows on Live
+Execution and in the history like a run started with **Run**, with the same
+arguments, and its output stays in the terminal. **Stop** in the dashboard
+and Ctrl+C both stop it. It runs as usual, not shown in the dashboard, when
+a dashboard run is already going, outside the project, or with `--ui`,
+`--debug`, `--config` or `--reporter` (the line before the output says why).
+Run settings defaults do not apply to it; the Phone OTP settings do. The
+sandbox lets the shell write the project's own folder in the dashboard's
+data folder, where the run keeps its results.
 
 The terminal needs macOS and the optional package `node-pty`, which npm
 installs with pw-dashboard when it can; without it the page says how to add
