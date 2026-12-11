@@ -29,7 +29,7 @@ import {
 } from '../../shared/api';
 import type { RunState } from '../../shared/run-state';
 import { getEnvFile, getEnvFileNames, getEnvRunList, getEnvironment, getRunCommand, getRunSettings, reportUrl, type RunCommandInfo } from '../lib/api';
-import { DEFAULT_RUN_SETTINGS, RUN_OPTIONS, type RunOptionValues, type RunSettings } from '../../shared/run-settings';
+import { DEFAULT_RUN_SETTINGS, RUN_OPTIONS, type DialogDefaults, type RunOptionValues, type RunSettings } from '../../shared/run-settings';
 import { OptionInput, fromConfig, fromText, toText } from './RunOptions';
 import { useControl } from '../lib/control';
 import { cn } from '../lib/format';
@@ -178,7 +178,7 @@ export function StopDialog({
 
 /* ---------- run dialog ---------- */
 
-function Checks({
+export function Checks({
   options,
   value,
   onChange,
@@ -273,7 +273,7 @@ function Fold({ title, summary, children, defaultOpen }: { title: string; summar
 }
 
 /** The app platforms a run can target: ENVIRONMENT and TEST_ENV. */
-const PLATFORMS = ['dev', 'test', 'uat'];
+export const PLATFORMS = ['dev', 'test', 'uat'];
 
 /** The .env file choice meaning "the variables picked on the Environment page" (not a file name: those start with a dot). */
 const PICKED = '@picked';
@@ -282,15 +282,17 @@ const PICKED = '@picked';
 /* ---------- the last run's choices, per project (this browser only) ---------- */
 
 /** What is remembered: the dialog's choices and test data, never variable values. */
-type SavedRun = Omit<RunRequest, 'env' | 'envKeys' | 'testIds' | 'failedFrom' | 'stopGraceSeconds'>;
+type SavedRun = Omit<RunRequest, 'env' | 'envKeys' | 'testIds' | 'failedFrom' | 'stopGraceSeconds'> & { savedAt?: number };
 
 const savedKey = (dir: string) => `pw-dashboard:last-run:${dir}`;
 
-function loadSaved(dir: string | undefined, d: Discovery): SavedRun | undefined {
+/** The remembered last run, unless the Run settings were saved after it (then their defaults win). */
+function loadSaved(dir: string | undefined, d: Discovery, settingsSaved?: number): SavedRun | undefined {
   if (!dir) return undefined;
   try {
     const raw = JSON.parse(localStorage.getItem(savedKey(dir)) ?? 'null') as SavedRun | null;
     if (!raw || typeof raw !== 'object') return undefined;
+    if (settingsSaved && !((raw.savedAt ?? 0) > settingsSaved)) return undefined;
     // Drop what the project no longer has (renamed files, removed projects or tags).
     const keep = (list: string[] | undefined, known: string[]) => list?.filter((x) => known.includes(x));
     return {
@@ -307,12 +309,28 @@ function loadSaved(dir: string | undefined, d: Discovery): SavedRun | undefined 
 function saveRun(dir: string | undefined, r: RunRequest): void {
   if (!dir) return;
   const { env: _values, envKeys: _keys, testIds: _ids, failedFrom: _from, stopGraceSeconds: _grace, ...rest } = r;
-  const saved: SavedRun = rest;
+  const saved: SavedRun = { ...rest, savedAt: Date.now() };
   try {
     localStorage.setItem(savedKey(dir), JSON.stringify(saved));
   } catch {
     // storage full or disabled: the dialog just starts from the defaults
   }
+}
+
+/** The Run settings defaults as dialog choices: sections from `dialog`, options prefilled from `values`. */
+function defaultsOf(rs: RunSettings, d: Discovery): SavedRun {
+  const g: DialogDefaults = rs.dialog ?? {};
+  const keep = (list: string[] | undefined, known: string[]) => list?.filter((x) => known.includes(x));
+  return {
+    projects: keep(g.projects, d.projects.map((p) => p.name)),
+    tags: keep(g.tags, d.tags),
+    files: keep(g.files, d.files),
+    grep: g.grep,
+    dryRun: g.dryRun,
+    environment: g.environment,
+    testData: g.testData,
+    options: rs.values,
+  };
 }
 
 function forgetRun(dir: string | undefined): void {
@@ -381,25 +399,28 @@ export function RunDialog({
 
   useEffect(() => {
     if (!open || !d) return;
-    const saved = prefill ? undefined : loadSaved(dir, d);
-    apply(prefill ?? saved);
-    setRestored(!!saved);
+    if (prefill) apply(prefill);
+    setRestored(false);
     setCurrent(null);
     let alive = true;
     getEnvFileNames()
       .then((names) => alive && setEnvFileNames(names))
       .catch(() => alive && setEnvFileNames([]));
-    // Defaults and the options shown come from the Run settings page.
-    getRunSettings()
-      .then((rs) => alive && setRunSettings(rs))
-      .catch(() => alive && setRunSettings(DEFAULT_RUN_SETTINGS));
-    getEnvironment()
-      .then((info) => {
-        if (!alive) return;
-        setCurrent(info);
-        if (!(prefill ?? saved)?.environment) setEnvironment(info.value ?? '');
-      })
-      .catch(() => alive && setCurrent({}));
+    // The defaults and the parts shown come from the Run settings page. The dialog starts from the run to
+    // repeat, else the remembered last run (unless the settings were saved after it), else those defaults.
+    void Promise.all([
+      getRunSettings().catch(() => DEFAULT_RUN_SETTINGS),
+      getEnvironment().catch((): EnvironmentInfo => ({})),
+    ]).then(([rs, info]) => {
+      if (!alive) return;
+      setRunSettings(rs);
+      setCurrent(info);
+      const saved = prefill ? undefined : loadSaved(dir, d, rs.updatedAt);
+      const start = prefill ?? saved ?? defaultsOf(rs, d);
+      if (!prefill) apply(start);
+      setRestored(!!saved);
+      if (!start.environment) setEnvironment(info.value ?? '');
+    });
     return () => {
       alive = false;
     };
@@ -430,10 +451,12 @@ export function RunDialog({
 
   // What the dialog shows (Run settings page); a hidden part keeps its default, as Start all does.
   const shown = useMemo(() => new Set(runSettings.visible), [runSettings]);
-  const vProjects = shown.has('projects') ? projects : [];
-  const vTags = shown.has('tags') ? tags : [];
-  const vFiles = shown.has('files') ? files : [];
-  const vGrep = shown.has('grep') ? grep : '';
+  // A hidden section keeps its Run settings default.
+  const dflt = useMemo(() => (d ? defaultsOf(runSettings, d) : undefined), [runSettings, d]);
+  const vProjects = shown.has('projects') ? projects : (dflt?.projects ?? []);
+  const vTags = shown.has('tags') ? tags : (dflt?.tags ?? []);
+  const vFiles = shown.has('files') ? files : (dflt?.files ?? []);
+  const vGrep = shown.has('grep') ? grep : (dflt?.grep ?? '');
 
   const matching = useMemo(() => {
     if (!d) return 0;
@@ -460,7 +483,9 @@ export function RunDialog({
   const envOverride = envTrimmed && envTrimmed !== (current?.value ?? '') ? envTrimmed : '';
   const showEnv = shown.has('environment');
   const showData = shown.has('testData');
-  const vDryRun = shown.has('dryRun') && dryRun;
+  const vDryRun = shown.has('dryRun') ? dryRun : !!dflt?.dryRun;
+  const hiddenEnv = !showEnv && dflt?.environment && dflt.environment !== (current?.value ?? '') ? dflt.environment : '';
+  const vTestData = showData ? testData : (dflt?.testData ?? []);
   // Options shown in the dialog: a typed value overrides the Run settings default (or the config) for this run.
   const shownOptions = RUN_OPTIONS.filter((o) => shown.has(o.key));
   const optErrors: Record<string, string> = {};
@@ -483,9 +508,10 @@ export function RunDialog({
     ...(Object.keys(overrides).length && { options: overrides }),
     ...(vDryRun && { dryRun: true }),
     ...(showEnv && envOverride && { environment: envOverride }),
+    ...(hiddenEnv && { environment: hiddenEnv }),
     ...(showEnv && fileVars?.length && { fileEnv: fileVars }),
     ...(showEnv && envFile && envFile !== PICKED && { envFile }),
-    ...(showData && testData.length && { testData: testData.map(({ key, value, enabled }) => ({ key, value, enabled })) }),
+    ...(vTestData.length && { testData: vTestData.map(({ key, value, enabled }) => ({ key, value, enabled })) }),
   };
   const envOf = (file: string) => {
     const name = /^\.env\.(.+)$/.exec(file)?.[1];
@@ -505,8 +531,9 @@ export function RunDialog({
   };
   const reset = () => {
     forgetRun(dir);
-    apply(undefined);
-    setEnvironment(current?.value ?? '');
+    const start = defaultsOf(runSettings, d);
+    apply(start);
+    setEnvironment(start.environment ?? current?.value ?? '');
     setRestored(false);
     setGeneration((g) => g + 1);
   };
@@ -540,7 +567,7 @@ export function RunDialog({
               </>
             )}
           </span>
-          <Button variant="ghost" onClick={reset} title="Clear every choice and forget the last run's settings">
+          <Button variant="ghost" onClick={reset} title="Go back to the Run settings defaults and forget the last run's choices">
             <RotateCcw size={14} /> Reset
           </Button>
           <Button onClick={onClose}>Cancel</Button>
@@ -653,11 +680,11 @@ export function RunDialog({
               </label>
             )}
             <p className="text-xs text-ink-2">
-              Empty fields use the{' '}
+              Fields start with the{' '}
               <a href="#/runsettings" onClick={onClose} className="text-accent-ink hover:underline">
                 Run settings
               </a>{' '}
-              default, or the config. Choose there which options this dialog shows. Stop waits {settings.stopGraceSeconds} s before
+              defaults; an empty field uses the default there, or the config. Choose there which options this dialog shows. Stop waits {settings.stopGraceSeconds} s before
               killing the runner.
             </p>
           </Section>
@@ -858,12 +885,12 @@ function FileVariables({
   );
 }
 
-interface DataRow extends TestDataRow {
+export interface DataRow extends TestDataRow {
   id: number;
 }
 
 /** The row being edited (or added: `id` not in the list yet), with its unsaved key and value. */
-interface DataEdit {
+export interface DataEdit {
   id: number;
   key: string;
   value: string;
@@ -879,12 +906,14 @@ function dataKeyError(key: string, id: number, rows: DataRow[]): string | undefi
 }
 
 /** Key / value pairs the tests read as JSON from TEST_DATA: add, edit, delete, tick the ones this run gets. */
-function TestData({
+export function TestData({
   rows,
   setRows,
   edit,
   setEdit,
+  title = 'Test data for this run',
 }: {
+  title?: string;
   rows: DataRow[];
   setRows: (update: (rows: DataRow[]) => DataRow[]) => void;
   edit: DataEdit | null;
@@ -969,7 +998,7 @@ function TestData({
   return (
     <fieldset>
       <legend className="mb-1.5 flex w-full items-center gap-2 text-xs font-medium text-ink-2">
-        Test data for this run
+        {title}
         {rows.length > 0 && (
           <>
             <span className="font-normal tabular">

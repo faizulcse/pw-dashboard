@@ -4,6 +4,7 @@
  */
 import { Eye, EyeOff, RotateCcw, Save } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { ENVIRONMENT_NAME } from '../../shared/api';
 import {
   DEFAULT_RUN_SETTINGS,
   DEFAULT_VISIBLE,
@@ -11,14 +12,48 @@ import {
   OPTION_GROUPS,
   RUN_OPTIONS,
   showOption,
+  type DialogDefaults,
   type RunOptionValues,
   type RunSettings,
 } from '../../shared/run-settings';
-import { Button, Card, CardHeader, Empty } from '../components/ui';
+import { Button, Card, CardHeader, Empty, Input, Select } from '../components/ui';
+import { Checks, PLATFORMS, TestData, type DataEdit, type DataRow } from '../components/RunControls';
 import { OptionInput, fromConfig, fromText, toText } from '../components/RunOptions';
 import { getRunSettings, saveRunSettings } from '../lib/api';
 import { useControl } from '../lib/control';
 import { cn } from '../lib/format';
+
+/** The dialog defaults as edited on this page. */
+interface DialogForm {
+  projects: string[];
+  tags: string[];
+  files: string[];
+  grep: string;
+  dryRun: boolean;
+  environment: string;
+  testData: DataRow[];
+}
+
+const formOf = (g: DialogDefaults = {}): DialogForm => ({
+  projects: g.projects ?? [],
+  tags: g.tags ?? [],
+  files: g.files ?? [],
+  grep: g.grep ?? '',
+  dryRun: !!g.dryRun,
+  environment: g.environment ?? '',
+  testData: (g.testData ?? []).map((r, i) => ({ ...r, id: i + 1 })),
+});
+
+/** The form as saved: empty parts left out. */
+const defaultsOfForm = (f: DialogForm): DialogDefaults => ({
+  ...(f.projects.length && { projects: f.projects }),
+  ...(f.tags.length && { tags: f.tags }),
+  ...(f.files.length && { files: f.files }),
+  ...(f.grep && { grep: f.grep }),
+  ...(f.dryRun && { dryRun: true }),
+  ...(f.environment && { environment: f.environment }),
+  ...(f.testData.length && { testData: f.testData.map(({ key, value, enabled }) => ({ key, value, enabled })) }),
+});
 
 const textsOf = (values: RunOptionValues) => Object.fromEntries(RUN_OPTIONS.map((o) => [o.key, toText(values[o.key])]));
 
@@ -43,10 +78,13 @@ function ShowToggle({ on, onChange, label }: { on: boolean; onChange: (on: boole
 
 export function RunSettingsPage() {
   const control = useControl();
-  const config = control.discovery?.config;
+  const discovery = control.discovery;
+  const config = discovery?.config;
   const [saved, setSaved] = useState<RunSettings | null>(null);
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [visible, setVisible] = useState<Set<string>>(new Set());
+  const [form, setForm] = useState<DialogForm>(formOf());
+  const [dataEdit, setDataEdit] = useState<DataEdit | null>(null);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -55,6 +93,8 @@ export function RunSettingsPage() {
     setSaved(s);
     setTexts(textsOf(s.values));
     setVisible(new Set(s.visible));
+    setForm(formOf(s.dialog));
+    setDataEdit(null);
   };
 
   useEffect(() => {
@@ -77,12 +117,106 @@ export function RunSettingsPage() {
   if (error && !saved) return <Empty>Cannot read the run settings: {error}</Empty>;
   if (!saved) return <Empty>Reading the run settings…</Empty>;
 
-  const invalid = Object.keys(parsed.errors).length > 0;
-  const next: RunSettings = { values: parsed.values, visible: [...visible] };
+  const dialog = defaultsOfForm(form);
+  let grepError: string | undefined;
+  try {
+    if (form.grep) new RegExp(form.grep);
+  } catch {
+    grepError = 'Not a valid regular expression.';
+  }
+  const invalid = Object.keys(parsed.errors).length > 0 || !!grepError || dataEdit !== null;
+  const next: RunSettings = { values: parsed.values, visible: [...visible], ...(Object.keys(dialog).length && { dialog }) };
   const dirty =
     JSON.stringify(Object.entries(next.values).sort()) !== JSON.stringify(Object.entries(saved.values).sort()) ||
-    [...visible].sort().join() !== [...saved.visible].sort().join();
-  const overridden = Object.keys(parsed.values).length;
+    [...visible].sort().join() !== [...saved.visible].sort().join() ||
+    JSON.stringify(dialog) !== JSON.stringify(defaultsOfForm(formOf(saved.dialog)));
+  const overridden = Object.keys(parsed.values).length + Object.keys(dialog).length;
+  const setF = <K extends keyof DialogForm>(key: K, value: DialogForm[K]) => setForm((f) => ({ ...f, [key]: value }));
+  // The usual platforms, plus a saved one that is not among them.
+  const platforms = [...new Set([...PLATFORMS, ...(form.environment && ENVIRONMENT_NAME.test(form.environment) ? [form.environment] : [])])];
+  const sectionDefault = (key: string) => {
+    if (!discovery) return <span className="text-xs text-ink-2">…</span>;
+    switch (key) {
+      case 'projects':
+        return (
+          <Checks
+            label="Projects"
+            options={discovery.projects.map((p) => ({ value: p.name, label: p.name, hint: p.browser }))}
+            value={form.projects}
+            onChange={(v) => setF('projects', v)}
+          />
+        );
+      case 'tags':
+        return discovery.tags.length ? (
+          <Checks label="Tags" options={discovery.tags.map((t) => ({ value: t, label: t }))} value={form.tags} onChange={(v) => setF('tags', v)} />
+        ) : (
+          <span className="text-xs text-ink-2">The project has no tags.</span>
+        );
+      case 'files':
+        return (
+          <Checks
+            label="Files"
+            searchable
+            options={discovery.files.map((f) => ({ value: f, label: f.split('/').pop() ?? f, hint: f }))}
+            value={form.files}
+            onChange={(v) => setF('files', v)}
+          />
+        );
+      case 'grep':
+        return (
+          <>
+            <Input
+              aria-label="Default title filter"
+              value={form.grep}
+              onChange={(e) => setF('grep', e.target.value)}
+              maxLength={200}
+              placeholder="Empty: every title. A regular expression, e.g. checkout|cart"
+              aria-invalid={!!grepError || undefined}
+              className={cn('w-full font-mono', grepError && 'border-[color:var(--st-failed)]')}
+            />
+            {grepError && (
+              <p className="mt-1 text-xs" style={{ color: 'var(--st-failed)' }}>
+                {grepError}
+              </p>
+            )}
+          </>
+        );
+      case 'dryRun':
+        return (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={form.dryRun}
+              onChange={(e) => setF('dryRun', e.target.checked)}
+              className="size-4 accent-[var(--accent)]"
+            />
+            Start with Dry run ticked
+          </label>
+        );
+      case 'environment':
+        return (
+          <Select
+            label="Default run app platform"
+            value={form.environment}
+            onChange={(v) => setF('environment', v)}
+            options={[{ value: '', label: "The project's current platform" }, ...platforms.map((p) => ({ value: p, label: p }))]}
+            className="w-full font-mono"
+          />
+        );
+      case 'testData':
+        return (
+          <TestData
+            title="Default test data"
+            rows={form.testData}
+            setRows={(update) => setForm((f) => ({ ...f, testData: update(f.testData) }))}
+            edit={dataEdit}
+            setEdit={setDataEdit}
+          />
+        );
+      default:
+        return <span className="text-xs text-ink-2">No default: it follows the other choices.</span>;
+    }
+  };
   const show = (key: string, on: boolean) =>
     setVisible((cur) => {
       const n = new Set(cur);
@@ -110,8 +244,8 @@ export function RunSettingsPage() {
       <div className="sticky -top-5 z-10 -mx-5 -mt-5 flex flex-wrap items-center gap-2 border-b border-line bg-page/95 px-5 py-3 backdrop-blur">
         <p className="mr-auto max-w-3xl text-xs text-ink-2">
           Defaults for every run started from the dashboard (Start all, Run failed, Run selected and the Run tests dialog). An empty
-          field uses the project's Playwright config. The Run tests dialog shows the options marked <b>Shown</b>, filled with these
-          values, and can change them for one run.
+          field uses the project's Playwright config. The Run tests dialog shows the options and sections marked <b>Shown</b>, filled
+          with these values, and can change them for one run.
         </p>
         {error && (
           <span className="text-xs" style={{ color: 'var(--st-failed)' }} role="alert">
@@ -123,8 +257,10 @@ export function RunSettingsPage() {
           onClick={() => {
             setTexts(textsOf({}));
             setVisible(new Set(DEFAULT_VISIBLE));
+            setForm(formOf());
+            setDataEdit(null);
           }}
-          disabled={!overridden && [...visible].sort().join() === [...DEFAULT_RUN_SETTINGS.visible].sort().join()}
+          disabled={!overridden && dataEdit === null && [...visible].sort().join() === [...DEFAULT_RUN_SETTINGS.visible].sort().join()}
           title="Clear every default (use the config) and show the usual dialog options"
         >
           <RotateCcw size={14} /> Reset to config
@@ -132,7 +268,12 @@ export function RunSettingsPage() {
         <Button onClick={() => load(saved)} disabled={!dirty || busy}>
           Discard
         </Button>
-        <Button variant="default" onClick={() => void save()} disabled={!dirty || invalid || busy}>
+        <Button
+          variant="default"
+          onClick={() => void save()}
+          disabled={!dirty || invalid || busy}
+          title={dataEdit ? 'Save or cancel the test data row you are editing first' : undefined}
+        >
           <Save size={14} /> {done ? 'Saved' : 'Save'}
         </Button>
       </div>
@@ -193,22 +334,35 @@ export function RunSettingsPage() {
       ))}
 
       <Card className="overflow-hidden">
-        <CardHeader title="Run dialog sections" subtitle="Choose what else the Run tests dialog shows. A hidden section keeps its default." />
-        <table className="w-full text-sm">
-          <tbody className="divide-y divide-line border-t border-line">
-            {DIALOG_ITEMS.map((item) => (
-              <tr key={item.key}>
-                <td className="px-4 py-2.5">
-                  <div className="font-medium text-ink">{item.label}</div>
-                  <div className="text-xs text-ink-2">{item.help}</div>
-                </td>
-                <td className="w-28 px-4 py-2">
-                  <ShowToggle on={visible.has(item.key)} onChange={(on) => show(item.key, on)} label={item.label} />
-                </td>
+        <CardHeader
+          title="Run dialog sections"
+          subtitle="What the Run tests dialog starts with, and whether it shows each section. A hidden section uses its default."
+        />
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[820px] table-fixed text-sm">
+            <thead className="border-y border-line bg-surface-2/60 text-left text-[11px] tracking-wide text-ink-2 uppercase">
+              <tr>
+                <th className="w-[32%] px-4 py-2 font-medium">Section</th>
+                <th className="px-3 py-2 font-medium">Default in the Run dialog</th>
+                <th className="w-28 px-4 py-2 font-medium">Run dialog</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {DIALOG_ITEMS.map((item) => (
+                <tr key={item.key} className="align-top">
+                  <td className="px-4 py-2.5">
+                    <div className="font-medium text-ink">{item.label}</div>
+                    <div className="text-xs text-ink-2">{item.help}</div>
+                  </td>
+                  <td className="min-w-0 px-3 py-2.5">{sectionDefault(item.key)}</td>
+                  <td className="px-4 py-2">
+                    <ShowToggle on={visible.has(item.key)} onChange={(on) => show(item.key, on)} label={item.label} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </Card>
     </div>
   );

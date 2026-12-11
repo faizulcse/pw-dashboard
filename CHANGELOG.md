@@ -4,6 +4,11 @@
 
 ### Added
 
+- **Run dialog defaults** on the Run settings page: the projects, tags,
+  files, title filter, dry run, run app platform and test data the Run
+  tests dialog starts with. The dialog opens filled with them and with the
+  option defaults, unless the last run is newer than the settings; a hidden
+  section uses its default, and Reset goes back to them.
 - **Run settings** page: every Playwright option a run can change
   (workers, retries, repeat each, max failures, fully parallel, forbid only,
   browser window, slow motion, base URL, locale, time zone, color scheme,

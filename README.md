@@ -252,8 +252,15 @@ groups (Execution, Browser, Timeouts, Artifacts, Snapshots). Each row shows:
 - **Run dialog**: **Shown** puts the option in the Run tests dialog, filled
   with that default, to change it for one run.
 
-**Run dialog sections** shows or hides the rest of the dialog: projects, tags,
-files, title filter, dry run, environment, test data and the command. **Save**
+**Run dialog sections** sets what the rest of the dialog starts with, and
+shows or hides each part: projects, tags, files, title filter, dry run, run
+app platform, test data and the command. A hidden section uses its default.
+These defaults apply to the Run tests dialog only; Start all still runs every
+test.
+
+The Run tests dialog opens filled with these defaults, options included. It
+opens with your last run's choices instead when that run is newer than the
+last save here; **Reset** in the dialog goes back to the defaults. **Save**
 keeps the settings for the project (in the data folder); **Reset to config**
 clears every default and shows the usual dialog. A stored run keeps the
 options it used, defaults included.

@@ -474,8 +474,7 @@ export function createApp(opts: AppOptions): express.Express {
   app.put('/api/run-settings', (req, res) => {
     try {
       const settings = validateRunSettings(req.body);
-      writeRunSettings(ws.project, settings);
-      res.json(settings);
+      res.json(writeRunSettings(ws.project, settings));
     } catch (e) {
       res.status(e instanceof OptionError ? 400 : 500).json({ error: (e as Error).message });
     }

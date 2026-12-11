@@ -13,6 +13,7 @@
  *   project), or in `use` of the config and every project. A terminal run
  *   does not get these.
  */
+import { ENVIRONMENT_NAME, MAX_TEST_DATA, MAX_TEST_DATA_VALUE, TEST_DATA_KEY, type TestDataRow } from './api';
 import type { SafeConfig } from './events';
 
 export type OptionKind = 'int' | 'ms' | 'bool' | 'choice' | 'text';
@@ -94,11 +95,27 @@ export const DEFAULT_VISIBLE = ['projects', 'tags', 'files', 'grep', 'workers', 
 
 export type RunOptionValues = Record<string, OptionValue>;
 
+/** What the Run dialog's sections start with (and use while hidden); missing means empty. */
+export interface DialogDefaults {
+  projects?: string[];
+  tags?: string[];
+  files?: string[];
+  grep?: string;
+  dryRun?: boolean;
+  /** The run app platform (ENVIRONMENT and TEST_ENV); missing keeps the project's current one. */
+  environment?: string;
+  testData?: TestDataRow[];
+}
+
 export interface RunSettings {
   /** The project's defaults for dashboard runs; a missing key uses the config. */
   values: RunOptionValues;
   /** Dialog items and option keys the Run dialog shows, in no particular order. */
   visible: string[];
+  /** What the Run dialog's sections are filled with. */
+  dialog?: DialogDefaults;
+  /** When the settings were last saved (ms): newer than the dialog's remembered last run means the defaults win. */
+  updatedAt?: number;
 }
 
 export const DEFAULT_RUN_SETTINGS: RunSettings = { values: {}, visible: DEFAULT_VISIBLE };
@@ -143,6 +160,64 @@ export function checkOptions(raw: unknown): RunOptionValues {
 
 const KNOWN_ITEMS = new Set([...DIALOG_ITEMS.map((i) => i.key), ...RUN_OPTIONS.map((o) => o.key)]);
 
+const list = (raw: unknown, name: string): string[] | undefined => {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw) || raw.length > 500 || raw.some((x) => typeof x !== 'string' || !x || x.length > 500)) {
+    throw new OptionError(`${name}: a list of names`);
+  }
+  const out = [...new Set(raw as string[])];
+  return out.length ? out : undefined;
+};
+
+/** The dialog defaults checked; empty entries are left out. */
+export function checkDialogDefaults(raw: unknown): DialogDefaults {
+  if (raw === undefined || raw === null) return {};
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new OptionError('dialog must be an object');
+  const r = raw as Record<string, unknown>;
+  const out: DialogDefaults = {};
+  const projects = list(r.projects, 'Projects');
+  const tags = list(r.tags, 'Tags');
+  const files = list(r.files, 'Files');
+  if (projects) out.projects = projects;
+  if (tags) out.tags = tags;
+  if (files) out.files = files;
+  if (r.grep !== undefined && r.grep !== '') {
+    if (typeof r.grep !== 'string' || r.grep.length > 200) throw new OptionError('Title filter: at most 200 characters');
+    try {
+      new RegExp(r.grep);
+    } catch {
+      throw new OptionError('Title filter: not a valid regular expression');
+    }
+    out.grep = r.grep;
+  }
+  if (r.dryRun !== undefined && typeof r.dryRun !== 'boolean') throw new OptionError('Dry run: true or false');
+  if (r.dryRun) out.dryRun = true;
+  if (r.environment !== undefined && r.environment !== '') {
+    if (typeof r.environment !== 'string' || !ENVIRONMENT_NAME.test(r.environment)) {
+      throw new OptionError('Run app platform: letters, digits, dot, dash and underscore (at most 40)');
+    }
+    out.environment = r.environment;
+  }
+  if (r.testData !== undefined) {
+    if (!Array.isArray(r.testData) || r.testData.length > MAX_TEST_DATA) throw new OptionError(`Test data: at most ${MAX_TEST_DATA} rows`);
+    const keys = new Set<string>();
+    const rows: TestDataRow[] = [];
+    for (const row of r.testData as unknown[]) {
+      const x = (row ?? {}) as Record<string, unknown>;
+      if (typeof x.key !== 'string' || !TEST_DATA_KEY.test(x.key)) throw new OptionError('Test data: a key is not valid');
+      if (keys.has(x.key)) throw new OptionError(`Test data: ${x.key} is listed twice`);
+      if (typeof x.value !== 'string' || x.value.length > MAX_TEST_DATA_VALUE || x.value.includes('\0')) {
+        throw new OptionError(`Test data ${x.key}: text of at most ${MAX_TEST_DATA_VALUE} characters`);
+      }
+      if (typeof x.enabled !== 'boolean') throw new OptionError(`Test data ${x.key}: enabled must be true or false`);
+      keys.add(x.key);
+      rows.push({ key: x.key, value: x.value, enabled: x.enabled });
+    }
+    if (rows.length) out.testData = rows;
+  }
+  return out;
+}
+
 export function validateRunSettings(raw: unknown): RunSettings {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new OptionError('expected { values, visible }');
   const r = raw as Record<string, unknown>;
@@ -150,7 +225,13 @@ export function validateRunSettings(raw: unknown): RunSettings {
   if (!Array.isArray(r.visible) || r.visible.some((v) => typeof v !== 'string' || !KNOWN_ITEMS.has(v))) {
     throw new OptionError('visible must list dialog items and option names');
   }
-  return { values, visible: [...new Set(r.visible as string[])] };
+  const dialog = checkDialogDefaults(r.dialog);
+  return {
+    values,
+    visible: [...new Set(r.visible as string[])],
+    ...(Object.keys(dialog).length && { dialog }),
+    ...(typeof r.updatedAt === 'number' && Number.isFinite(r.updatedAt) && { updatedAt: r.updatedAt }),
+  };
 }
 
 /** A value as people read it: "30 s", "Headed", "retain-on-failure", "no limit". */

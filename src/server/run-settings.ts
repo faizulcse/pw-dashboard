@@ -18,9 +18,12 @@ export function readRunSettings(project: Project): RunSettings {
   }
 }
 
-export function writeRunSettings(project: Project, settings: RunSettings): void {
+/** Saves the settings, stamped with the time (the Run dialog compares it with its remembered last run). */
+export function writeRunSettings(project: Project, settings: RunSettings): RunSettings {
   const file = path.join(project.dataDir, FILE);
   const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, `${JSON.stringify(settings, null, 2)}\n`);
+  const stamped = { ...settings, updatedAt: Date.now() };
+  fs.writeFileSync(tmp, `${JSON.stringify(stamped, null, 2)}\n`);
   fs.renameSync(tmp, file);
+  return stamped;
 }
