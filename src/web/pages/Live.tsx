@@ -1,3 +1,4 @@
+import { BrowserIcon, DeviceIcon, type BrowserKind, type DeviceKind } from '../components/BrowserIcon';
 import { Download, Play, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { SafeProject } from '../../shared/events';
@@ -16,10 +17,24 @@ type SortKey = 'order' | 'title' | 'duration' | 'status' | 'start';
 const STATUS_RANK = Object.fromEntries(STATUS_ORDER.map((s, i) => [s, i])) as Record<LiveStatus, number>;
 
 /** The browser and the device (preset name, or desktop / mobile with the viewport) a project runs its tests in. */
-export function browserDevice(project?: SafeProject): { browser: string; device: string } {
+export function browserDevice(project?: SafeProject): { browser: string; device: string; browserKind?: BrowserKind; deviceKind?: DeviceKind } {
   const use = project?.use;
   if (!use) return { browser: '–', device: '' };
   const channel = use.channel ?? '';
+  const browserKind: BrowserKind = channel.startsWith('chrome')
+    ? 'chrome'
+    : channel.startsWith('msedge')
+      ? 'edge'
+      : use.browserName === 'firefox'
+        ? 'firefox'
+        : use.browserName === 'webkit'
+          ? 'webkit'
+          : 'chromium';
+  const deviceKind: DeviceKind = /ipad|tablet|\btab\b|galaxy tab|nexus (7|9|10)|kindle/i.test(use.deviceName ?? '')
+    ? 'tablet'
+    : use.isMobile
+      ? 'mobile'
+      : 'desktop';
   const browser = channel.startsWith('chrome')
     ? `Chrome${channel === 'chrome' ? '' : ` ${channel.slice(7)}`}`
     : channel.startsWith('msedge')
@@ -29,7 +44,7 @@ export function browserDevice(project?: SafeProject): { browser: string; device:
         'Chromium';
   const size = use.viewport ? `${use.viewport.width}×${use.viewport.height}` : '';
   const device = use.deviceName ?? [use.isMobile ? 'Mobile' : 'Desktop', size].filter(Boolean).join(' ');
-  return { browser, device };
+  return { browser, device, browserKind, deviceKind };
 }
 
 function startOf(t: TestState): number {
@@ -252,8 +267,23 @@ export function Live({ state, now, openTest, param }: PageProps) {
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap text-ink-2">{t.project}</td>
                     <td className="px-3 py-2 whitespace-nowrap">
-                      <div className="text-ink">{devices.get(t.project)?.browser ?? '–'}</div>
-                      <div className="text-xs text-ink-2">{devices.get(t.project)?.device}</div>
+                      {(() => {
+                        const bd = devices.get(t.project);
+                        return (
+                          <>
+                            <div className="flex items-center gap-1.5 text-ink">
+                              {bd?.browserKind && <BrowserIcon kind={bd.browserKind} className="shrink-0" />}
+                              <span className="truncate">{bd?.browser ?? '–'}</span>
+                            </div>
+                            {bd?.device && (
+                              <div className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-2">
+                                {bd.deviceKind && <DeviceIcon kind={bd.deviceKind} className="ml-px shrink-0" />}
+                                <span className="truncate">{bd.device}</span>
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                     </td>
                     <td className="px-3 py-2">
                       <StatusBadge status={t.status} />

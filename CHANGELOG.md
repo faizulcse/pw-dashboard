@@ -41,7 +41,8 @@
   options and sections follow it; a field shows what it inherits and can
   be changed for one run. Options without a CLI flag are set by the run's
   wrapper config and listed under the terminal command.
-- **Browser / device** column in Live Execution: the browser and the
+- **Browser / device** column in Live Execution (with a browser mark and a
+  desktop, phone or tablet icon): the browser and the
   Playwright device preset (e.g. Pixel 7) of each test's project.
 - **Dry run** option in the Run dialog: lists the matching tests with
   `--list`, records them as Not run and marks the run as a dry run.
