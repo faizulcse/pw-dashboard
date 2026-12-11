@@ -35,6 +35,7 @@ import { RequestError, validateRunRequest } from './validate';
 import { OTP_ENV, OtpSettingsError, validateOtpSettings } from '../shared/otp';
 import { phoneStatus, smsMark, waitForSms } from '../otp';
 import { readOtpSettings, writeOtpSettings } from './otp';
+import type { Terminal } from './terminal';
 import { PdfError, readProfile, readRecord, renderPdf, writeProfile, writeRecord } from './signoff';
 import { runCommand } from './command';
 import { EnvFileError, EnvFiles } from './envfile';
@@ -66,6 +67,8 @@ export interface AppOptions {
   shutdown: () => void;
   /** Starts a new server process in place of this one. */
   restart: () => void;
+  /** The Terminal page's sandboxed shell. */
+  terminal: Terminal;
 }
 
 function failingTestIds(events: MonitorEvent[]): string[] {
@@ -541,6 +544,14 @@ export function createApp(opts: AppOptions): express.Express {
     } catch (e) {
       if (!stop.signal.aborted) res.status(409).json({ error: (e as Error).message });
     }
+  });
+
+  /* ---------- terminal: a sandboxed shell in the project (the WebSocket is in index.ts) ---------- */
+
+  app.get('/api/terminal', (_req, res) => void res.json(opts.terminal.info()));
+  app.post('/api/terminal/restart', (_req, res) => {
+    opts.terminal.restart();
+    res.json(opts.terminal.info());
   });
 
   /* ---------- go-live sign-off ---------- */

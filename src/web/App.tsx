@@ -19,6 +19,7 @@ import {
   SlidersHorizontal,
   Settings2,
   Smartphone,
+  SquareTerminal,
   Sun,
   TriangleAlert,
   Variable,
@@ -31,6 +32,7 @@ import type { PhoneStatus } from '../shared/otp';
 import { SignoffDialog } from './components/Signoff';
 import { RunSettingsPage } from './pages/RunSettingsPage';
 import { PhoneOtpPage } from './pages/PhoneOtpPage';
+import { TerminalPage } from './pages/TerminalPage';
 import { RunDialog, StopDialog } from './components/RunControls';
 import { TestDetail } from './components/TestDetail';
 import { Button, CopyButton, Dialog, Empty, PhaseBadge, Segmented, Select } from './components/ui';
@@ -74,6 +76,7 @@ const NAV: { id: PageId; label: string; icon: typeof Activity }[] = [
   { id: 'config', label: 'Configuration', icon: SlidersHorizontal },
   { id: 'runsettings', label: 'Run settings', icon: Settings2 },
   { id: 'phone', label: 'Phone OTP', icon: Smartphone },
+  { id: 'terminal', label: 'Terminal', icon: SquareTerminal },
   { id: 'environment', label: 'Environment', icon: Variable },
   { id: 'setup', label: 'Project setup', icon: Wrench },
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
@@ -619,6 +622,8 @@ export function App() {
               <RunSettingsPage />
             ) : route.page === 'phone' ? (
               <PhoneOtpPage />
+            ) : route.page === 'terminal' ? (
+              <TerminalPage />
             ) : route.page === 'environment' ? (
               <Environment projectDir={server.status?.project.dir} />
             ) : route.page === 'setup' ? (

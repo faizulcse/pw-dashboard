@@ -379,3 +379,17 @@ export interface SetupJob {
   startedAt: number;
   endedAt?: number;
 }
+
+/** The Terminal page's session (GET /api/terminal). */
+export interface TerminalInfo {
+  available: boolean;
+  /** Why it is not available. */
+  reason?: string;
+  /** For the WebSocket: only the dashboard page can read it. */
+  token: string;
+  running: boolean;
+  /** The folder the shell starts in (the project). */
+  cwd?: string;
+  /** The folders the sandbox lets it use (besides tool folders). */
+  folders?: string[];
+}

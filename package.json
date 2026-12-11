@@ -57,7 +57,7 @@
     "build": "npm run clean && npm run build:reporter && npm run build:otp && npm run build:server && npm run build:web",
     "build:reporter": "esbuild src/reporter/index.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/reporter.cjs --log-level=warning",
     "build:otp": "esbuild src/otp/index.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/otp.cjs --log-level=warning && tsc -p tsconfig.otp.json",
-    "build:server": "esbuild src/server/index.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/server.cjs --log-level=warning",
+    "build:server": "esbuild src/server/index.ts --bundle --platform=node --format=cjs --target=node20 --outfile=dist/server.cjs --external:node-pty --external:bufferutil --external:utf-8-validate --log-level=warning",
     "build:web": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
@@ -73,7 +73,10 @@
     "@types/node": "20.19.43",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "@types/ws": "8.18.2",
     "@vitejs/plugin-react": "6.3.1",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
     "esbuild": "0.28.2",
     "express": "5.3.0",
     "lucide-react": "1.89.0",
@@ -82,6 +85,10 @@
     "recharts": "3.11.3",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
-    "vite": "8.4.2"
+    "vite": "8.4.2",
+    "ws": "8.23.2"
+  },
+  "optionalDependencies": {
+    "node-pty": "1.1.0"
   }
 }

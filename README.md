@@ -30,6 +30,7 @@ config, and runs on your computer only (`http://127.0.0.1:4500`).
   - [Test data](#test-data)
   - [Run settings](#run-settings)
   - [Phone OTP](#phone-otp)
+  - [Terminal](#terminal)
   - [Go-live sign-off](#go-live-sign-off)
   - [Project setup](#project-setup)
   - [Projects from GitHub](#projects-from-github)
@@ -109,6 +110,7 @@ background. If one is already running on the port, `start` just opens it.
 | **Configuration**     | The configuration the run used                                                                                          |
 | **Run settings**      | [Defaults](#run-settings) for runs from the dashboard, and which options the Run tests dialog shows                     |
 | **Phone OTP**         | Read [SMS one-time codes](#phone-otp) from an Android phone on USB in tests                                             |
+| **Terminal**          | A [sandboxed shell](#terminal) in the project, e.g. for the `claude` CLI                                                |
 | **Environment**       | The project's `.env` files                                                                                              |
 | **Project setup**     | Change the project, install dependencies and browsers, create or clone a project                                        |
 | **Settings**          | Theme, replay, the recorded-run banner, the stop grace period                                                           |
@@ -324,6 +326,31 @@ OTP** on the page tries the settings without a test.
   **Off** when none is connected. It checks every 15 s, once the page has
   been opened in that browser.
 - iPhones cannot be read over USB.
+
+### Terminal
+
+The **Terminal** page is a zsh shell in the project folder, for example to
+run `claude` (Claude Code) next to the dashboard. It runs in a **macOS
+sandbox** (`sandbox-exec`): files under `/Users` and `/Volumes` are refused
+except
+
+- the project and the pw-dashboard app folder (read and write);
+- the folders the shell and Claude Code need: `~/.claude`, `~/.claude.json`,
+  `~/.local`, `~/.npm`, `~/.cache`, `~/.config`, package manager stores and
+  `~/Library/Caches` (read and write), and node version managers,
+  `~/.gitconfig`, `~/Library/Keychains` (sign-in) and the dashboard's data
+  folder (read only).
+
+Looking a path up (`stat`) works everywhere, so `cd` and tools that walk up
+the folders keep working; listing or reading another folder does not. The
+shell starts with `zsh -f` (your `~/.zshrc` is outside the sandbox) and the
+dashboard's `PATH`. It keeps running while you use other pages; **New shell**
+starts a fresh one. Only the dashboard page can connect to it: the
+WebSocket checks the host, the origin and a per-server token.
+
+The terminal needs macOS and the optional package `node-pty`, which npm
+installs with pw-dashboard when it can; without it the page says how to add
+it (`npm install node-pty`).
 
 ### Go-live sign-off
 

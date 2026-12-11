@@ -1,4 +1,4 @@
-import type { AboutInfo, BrowserSession, ClonedRepo, Discovery, EnvironmentInfo, FolderListing, GitHubAuth, NoProjectStatus, OpenProjectRequest, RecentProject, RemoteJob, RepoInfo, RunListItem, RunMeta, RunRequest, ServerStatus, SetupCommand, SetupJob, SetupStatus } from '../../shared/api';
+import type { AboutInfo, BrowserSession, ClonedRepo, Discovery, EnvironmentInfo, FolderListing, GitHubAuth, NoProjectStatus, OpenProjectRequest, RecentProject, RemoteJob, RepoInfo, RunListItem, RunMeta, RunRequest, ServerStatus, SetupCommand, SetupJob, SetupStatus, TerminalInfo } from '../../shared/api';
 import type { MonitorEvent } from '../../shared/events';
 import type { Decision, SignoffProfile, SignoffRecord, SignoffSummary } from '../../shared/signoff';
 import type { RunConfigList, RunSettings } from '../../shared/run-settings';
@@ -343,6 +343,17 @@ export async function waitForOtp(settings: OtpSettings, signal: AbortSignal): Pr
   return json<OtpResult>(
     await fetch('/api/phone/wait-otp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings), signal }),
   );
+}
+
+/* ---------- terminal ---------- */
+
+export async function getTerminal(): Promise<TerminalInfo> {
+  return json<TerminalInfo>(await fetch('/api/terminal', { cache: 'no-store' }));
+}
+
+/** Ends the shell; the page then connects to a new one. */
+export async function restartTerminal(): Promise<TerminalInfo> {
+  return json<TerminalInfo>(await send('/api/terminal/restart', undefined));
 }
 
 /* ---------- project setup ---------- */
