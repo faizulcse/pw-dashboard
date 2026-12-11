@@ -103,6 +103,7 @@ export function createApp(opts: AppOptions): express.Express {
     '/api/project',
     '/api/server/stop',
     '/api/server/restart',
+    '/api/terminal/busy',
     '/api/server',
   ]);
   app.use('/api', (req: Request, res: Response, next: NextFunction) => {
@@ -122,9 +123,21 @@ export function createApp(opts: AppOptions): express.Express {
 
   app.get('/api/status', (_req, res) => void res.json(ws.ready ? ws.manager.status() : { noProject: true, phase: 'idle' }));
 
+  // Stopping or restarting the server ends the Terminal page's shell: refuse while a command runs in it,
+  // unless the request says { force: true } (the dashboard asks first).
+  const terminalBusy = async (req: Request, res: Response): Promise<boolean> => {
+    if ((req.body as { force?: unknown } | undefined)?.force === true) return false;
+    const busy = await opts.terminal.busy();
+    if (!busy) return false;
+    res.status(409).json({ error: `a command is running in the Terminal: ${busy.command}`, terminalBusy: busy });
+    return true;
+  };
+  app.get('/api/terminal/busy', async (_req, res) => void res.json({ busy: await opts.terminal.busy() }));
+
   // Stops the dashboard server. A test run in progress keeps going and is
   // re-attached on the next start.
-  app.post('/api/server/stop', (_req, res) => {
+  app.post('/api/server/stop', async (req, res) => {
+    if (await terminalBusy(req, res)) return;
     const running = ws.ready && ws.manager.status().phase !== 'idle';
     res.json({ startCommand: opts.startCommand(), runKeepsGoing: running });
     res.on('finish', () => setTimeout(opts.shutdown, 100));
@@ -275,7 +288,8 @@ export function createApp(opts: AppOptions): express.Express {
 
   // Restarts the server in place (same port, current project). A run in
   // progress keeps going and the new server re-attaches to it.
-  app.post('/api/server/restart', (_req, res) => {
+  app.post('/api/server/restart', async (req, res) => {
+    if (await terminalBusy(req, res)) return;
     res.json({ pid: process.pid, startCommand: opts.startCommand() });
     res.on('finish', () => setTimeout(opts.restart, 100));
   });

@@ -364,6 +364,10 @@ Run settings defaults do not apply to it; the Phone OTP settings do. The
 sandbox lets the shell write the project's own folder in the dashboard's
 data folder, where the run keeps its results.
 
+Restarting or stopping the dashboard server ends the shell. While a command
+runs in it, **Restart** and **Stop server** name the command and ask first
+(**Restart anyway** / **Stop anyway**); at the prompt they go ahead as usual.
+
 The terminal needs macOS and the optional package `node-pty`, which npm
 installs with pw-dashboard when it can; without it the page says how to add
 it (`npm install node-pty`).

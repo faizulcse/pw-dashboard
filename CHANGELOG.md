@@ -13,7 +13,8 @@
   per-server token). Needs macOS and the optional dependency `node-pty`.
   `npx playwright test` (and the pnpm and yarn forms) typed there inside
   the project shows live in the dashboard and in its history, with its
-  output in the terminal.
+  output in the terminal. Restart and Stop server ask first while a
+  command runs in the terminal, since they end the shell.
 - **Phone OTP**: tests read one-time codes from the SMS inbox of an Android
   phone on USB through adb, with `receiveOtp` from `pw-dashboard/otp`
   (also `smsMark`, `waitForOtp`). A new page shows the phone's status,

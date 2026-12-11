@@ -160,8 +160,9 @@ export function printUrl(runId: string, print = false): string {
 }
 
 /** Stops the dashboard server; returns how to start it again. */
-export async function stopServer(): Promise<{ startCommand: string; runKeepsGoing: boolean }> {
-  return json<{ startCommand: string; runKeepsGoing: boolean }>(await post('/api/server/stop', {}));
+/** force: even while a command runs in the Terminal page (stopping ends it). */
+export async function stopServer(force = false): Promise<{ startCommand: string; runKeepsGoing: boolean }> {
+  return json<{ startCommand: string; runKeepsGoing: boolean }>(await post('/api/server/stop', { force }));
 }
 
 /** The dashboard's version and where it runs. */
@@ -180,8 +181,18 @@ export async function closeBrowsers(browsers: { pid: number; started: string }[]
 }
 
 /** Restarts the dashboard server; returns the old server's pid. */
-export async function restartServer(): Promise<{ pid: number; startCommand: string }> {
-  return json<{ pid: number; startCommand: string }>(await post('/api/server/restart', {}));
+/** force: even while a command runs in the Terminal page (restarting ends it). */
+export async function restartServer(force = false): Promise<{ pid: number; startCommand: string }> {
+  return json<{ pid: number; startCommand: string }>(await post('/api/server/restart', { force }));
+}
+
+/** The command running in the Terminal page's shell, or null. */
+export async function getTerminalBusy(): Promise<{ command: string } | null> {
+  try {
+    return (await json<{ busy: { command: string } | null }>(await fetch('/api/terminal/busy', { cache: 'no-store' }))).busy;
+  } catch {
+    return null; // an older server, or no project: nothing to guard
+  }
 }
 
 /** The server process that answers, or null while none does. */

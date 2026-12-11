@@ -9,6 +9,7 @@
  * needs this server's host, its origin and a token only the dashboard page can
  * read (GET /api/terminal: no CORS, so other sites cannot).
  */
+import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import type { IncomingMessage } from 'node:http';
@@ -172,6 +173,22 @@ export class Terminal {
     });
   }
 
+  /**
+   * The command running in the shell, or null when it waits at its prompt (or there is no shell).
+   * A command runs when the terminal's foreground process group is not the shell's own.
+   */
+  async busy(): Promise<{ command: string } | null> {
+    const s = this.session;
+    if (!s || s.exited !== undefined) return null;
+    const ps = (args: string[]) =>
+      new Promise<string>((resolve) => execFile('/bin/ps', args, { timeout: 3000 }, (err, out) => resolve(err ? '' : out)));
+    const tpgid = Number((await ps(['-o', 'tpgid=', '-p', String(s.pty.pid)])).trim());
+    if (!Number.isInteger(tpgid) || tpgid <= 0 || tpgid === s.pty.pid) return null;
+    const leader = (await ps(['-o', 'command=', '-p', String(tpgid)])).trim();
+    if (!leader) return null;
+    return { command: friendlyCommand(leader) };
+  }
+
   /** The token terminal-run sends with a terminal run. */
   checkToken(token: unknown): boolean {
     return typeof token === 'string' && token.length === this.token.length && crypto.timingSafeEqual(Buffer.from(token), Buffer.from(this.token));
@@ -290,6 +307,14 @@ export function repoRoot(dir: string): string | undefined {
     }
   }
   return found;
+}
+
+/** A process's command line as typed: no node path, terminal-run shown as the playwright command it stands for. */
+function friendlyCommand(line: string): string {
+  const parts = line.split(/\s+/);
+  const i = parts.findIndex((p) => p.endsWith('terminal-run.cjs'));
+  const text = i >= 0 ? ['playwright', 'test', ...parts.slice(i + 1)].join(' ') : [path.basename(parts[0]), ...parts.slice(1)].join(' ');
+  return text.length > 160 ? `${text.slice(0, 157)}…` : text;
 }
 
 function clamp(n: number, min: number, max: number, fallback: number): number {
