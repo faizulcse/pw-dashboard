@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Playwright config** tab: one row per project with only the settings
+  that differ between projects (browser and device marks, the most common
+  value greyed), then the settings all projects share, once, in groups. It
+  also shows the device preset, locale, time zone, color scheme, teardown
+  and repeat each. Ten projects no longer make a table wider than the page.
+- **Environment** tab: **Add variable** sits under the title and stays
+  visible; each click opens one more row for a new variable, added or
+  cancelled on its own.
+
 ## 0.2.0 (2026-12-12)
 
 A workspace for the project next to its runs: **Explorer Project** (files,

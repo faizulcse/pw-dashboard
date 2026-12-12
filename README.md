@@ -275,8 +275,10 @@ be set as an environment variable in the dialog.
 ### Run settings
 
 Run configs are the **Run configs** tab of Explorer Project. Next to it,
-**Playwright config** shows the config's projects side by side, and **Run
-details** what a run used (Playwright and Node.js versions, workers,
+**Playwright config** shows the config's projects: one row per project
+with only the settings that differ between them (the most common value
+greyed, so the others stand out), then the settings they all share, once.
+**Run details** shows what a run used (Playwright and Node.js versions, workers,
 reporters, global setup, …) and the config's metadata; both have a run
 dropdown to pick the run.
 

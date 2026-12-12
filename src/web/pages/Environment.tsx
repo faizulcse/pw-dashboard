@@ -307,15 +307,13 @@ export function Environment({ projectDir }: { projectDir?: string }) {
   const [view, setView] = useState<EnvFileView>();
   const [loadError, setLoadError] = useState<string>();
   const [error, setError] = useState<string>();
-  const [newKey, setNewKey] = useState('');
-  const [newValue, setNewValue] = useState('');
-  const [adding, setAdding] = useState(false);
-  const [addOpen, setAddOpen] = useState(false);
-  const closeAdd = () => {
-    setAddOpen(false);
-    setNewKey('');
-    setNewValue('');
-  };
+  // Rows for new variables: each click of Add variable opens one more; each is added or cancelled on its own.
+  const [drafts, setDrafts] = useState<{ id: number; key: string; value: string; adding?: boolean }[]>([]);
+  const nextDraft = useRef(1);
+  const openDraft = () => setDrafts((d) => [...d, { id: nextDraft.current++, key: '', value: '' }]);
+  const changeDraft = (id: number, change: Partial<{ key: string; value: string; adding: boolean }>) =>
+    setDrafts((d) => d.map((x) => (x.id === id ? { ...x, ...change } : x)));
+  const closeDraft = (id: number) => setDrafts((d) => d.filter((x) => x.id !== id));
   const [saved, setSaved] = useState<string>();
 
   const load = useCallback(() => {
@@ -333,16 +331,15 @@ export function Environment({ projectDir }: { projectDir?: string }) {
     setTimeout(() => setSaved(undefined), 3000);
   };
 
-  const add = async () => {
-    setAdding(true);
+  const add = async (id: number, key: string, value: string) => {
+    changeDraft(id, { adding: true });
     setError(undefined);
     try {
-      onSaved(await setEnvVar({ file, key: newKey.trim(), value: newValue, create: true }), `Added ${newKey.trim()} to ${file}.`);
-      closeAdd();
+      onSaved(await setEnvVar({ file, key, value, create: true }), `Added ${key} to ${file}.`);
+      closeDraft(id);
     } catch (e) {
       setError((e as Error).message);
-    } finally {
-      setAdding(false);
+      changeDraft(id, { adding: false });
     }
   };
 
@@ -359,8 +356,14 @@ export function Environment({ projectDir }: { projectDir?: string }) {
   }
   if (!view) return <p className="text-sm text-ink-2">Loading…</p>;
 
-  const newKeyError = keyError(newKey.trim());
-  const exists = view.entries.some((e) => e.key === newKey.trim());
+  /** Why a new row's key cannot be added yet, or undefined. */
+  const draftProblem = (id: number, key: string) =>
+    keyError(key) ??
+    (view.entries.some((e) => e.key === key)
+      ? 'Already in the table: edit it there'
+      : drafts.some((x) => x.id !== id && x.key.trim() === key && key)
+        ? 'Also in another new row'
+        : undefined);
   const unsafe = view.git && (view.git.tracked || !view.git.ignored);
 
   const fullPath = `${view.dir}/${view.file}`;
@@ -370,9 +373,17 @@ export function Environment({ projectDir }: { projectDir?: string }) {
         {/* The file: its full path, then the folder and file controls. */}
         {/* The title on the left; the path row and the file row in one column, so they start at the same place. */}
         <div className="flex items-start gap-2 border-b border-line px-4 py-3">
-          <div className="flex h-8 shrink-0 items-center gap-2">
-            <h2 className="text-sm font-semibold text-ink">Environment variables</h2>
-            <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-ink-2 tabular">{view.entries.length}</span>
+          {/* The title, and under it Add variable, level with the file row. */}
+          <div className="shrink-0 space-y-3">
+            <div className="flex h-8 items-center gap-2">
+              <h2 className="text-sm font-semibold text-ink">Environment variables</h2>
+              <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-ink-2 tabular">{view.entries.length}</span>
+            </div>
+            <div className="flex h-8 items-center">
+              <Button size="sm" variant="accent" onClick={openDraft} title={`Add a variable to ${file}: each click opens one more row`}>
+                <Plus size={13} /> Add variable
+              </Button>
+            </div>
           </div>
           <div className="min-w-0 flex-1 space-y-3">
             <div className="flex items-center gap-2">
@@ -398,7 +409,6 @@ export function Environment({ projectDir }: { projectDir?: string }) {
             <FileBar
               changeAsked={changeAsked}
               onFolderPanel={setFolderPanel}
-              onAdd={addOpen ? undefined : () => setAddOpen(true)}
               view={view}
               file={file}
               setFile={setFile}
@@ -423,44 +433,49 @@ export function Environment({ projectDir }: { projectDir?: string }) {
             </div>
           )}
 
-          {/* Add a variable: the fields open from the Add variable button, next to Delete. */}
-          {addOpen && (
-          <form
-            className="flex flex-wrap items-start gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!newKeyError && !exists && newKey.trim()) void add();
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') closeAdd();
-            }}
-          >
-            <div className="w-full sm:w-64">
-              <Input
-                value={newKey}
-                onChange={(e) => setNewKey(e.target.value)}
-                placeholder="NEW_VARIABLE"
-                aria-label="New variable name"
-                autoFocus
-                spellCheck={false}
-                autoComplete="off"
-                className="w-full font-mono"
-              />
-              {(newKeyError || exists) && (
-                <p className="mt-1 text-[11px]" style={{ color: 'var(--st-failed)' }}>
-                  {newKeyError ?? 'Already in the table: edit it there'}
-                </p>
-              )}
-            </div>
-            <SecretInput value={newValue} onChange={setNewValue} label="New variable value" />
-            <Button type="submit" size="sm" variant="accent" className="h-8 px-3" disabled={!newKey.trim() || !!newKeyError || exists || adding}>
-              {adding ? <LoaderCircle size={14} className="animate-spin" /> : <Plus size={14} />} Add
-            </Button>
-            <Button type="button" size="sm" variant="ghost" className="h-8" onClick={closeAdd}>
-              Cancel
-            </Button>
-          </form>
-          )}
+          {/* New variables: one row per click of Add variable, each added or cancelled on its own. */}
+          {drafts.map((d) => {
+            const key = d.key.trim();
+            const problem = draftProblem(d.id, key);
+            return (
+              <form
+                key={d.id}
+                className="flex flex-wrap items-start gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (key && !problem && !d.adding) void add(d.id, key, d.value);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') closeDraft(d.id);
+                }}
+              >
+                <div className="w-full sm:w-64">
+                  <Input
+                    value={d.key}
+                    onChange={(e) => changeDraft(d.id, { key: e.target.value })}
+                    placeholder="NEW_VARIABLE"
+                    aria-label="New variable name"
+                    autoFocus
+                    spellCheck={false}
+                    autoComplete="off"
+                    className="w-full font-mono"
+                  />
+                  {key && problem && (
+                    <p className="mt-1 text-[11px]" style={{ color: 'var(--st-failed)' }}>
+                      {problem}
+                    </p>
+                  )}
+                </div>
+                <SecretInput value={d.value} onChange={(v) => changeDraft(d.id, { value: v })} label="New variable value" />
+                <Button type="submit" size="sm" variant="accent" className="h-8 px-3" disabled={!key || !!problem || d.adding}>
+                  {d.adding ? <LoaderCircle size={14} className="animate-spin" /> : <Plus size={14} />} Add
+                </Button>
+                <Button type="button" size="sm" variant="ghost" className="h-8" onClick={() => closeDraft(d.id)}>
+                  Cancel
+                </Button>
+              </form>
+            );
+          })}
 
           {error && (
             <div role="alert" className="flex items-start gap-2 text-sm" style={{ color: 'var(--st-failed)' }}>
@@ -512,7 +527,6 @@ export function Environment({ projectDir }: { projectDir?: string }) {
 function FileBar({
   changeAsked,
   onFolderPanel,
-  onAdd,
   view,
   file,
   setFile,
@@ -522,8 +536,6 @@ function FileBar({
   /** Counts the Change button's clicks (the button sits in the path row): each opens the folder panel. */
   changeAsked: number;
   onFolderPanel: (open: boolean) => void;
-  /** Opens the add-a-variable fields; unset while they are open. */
-  onAdd?: () => void;
   view: EnvFileView;
   file: string;
   setFile: (f: string) => void;
@@ -664,11 +676,6 @@ function FileBar({
             <Button size="sm" variant="ghost" disabled={busy || !view.exists} onClick={() => setConfirmDelete(true)} title={view.exists ? `Delete ${file}` : `${file} does not exist`}>
               <Trash2 size={13} /> Delete
             </Button>
-            {onAdd && (
-              <Button size="sm" variant="accent" onClick={onAdd} title={`Add a variable to ${file}`}>
-                <Plus size={13} /> Add variable
-              </Button>
-            )}
           </>
         )}
       </div>
