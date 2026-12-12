@@ -86,7 +86,7 @@ export const DIALOG_ITEMS: { key: string; label: string; help: string }[] = [
   { key: 'files', label: 'Files', help: 'Run these test files.' },
   { key: 'grep', label: 'Title filter', help: 'A regular expression the test titles must match.' },
   { key: 'dryRun', label: 'Dry run', help: 'List the matching tests without running them.' },
-  { key: 'environment', label: 'Environment', help: 'The .env file and the run app platform.' },
+  { key: 'environment', label: 'Environment', help: 'The .env file and the environment.' },
   { key: 'testData', label: 'Test data', help: 'Key / value pairs for the tests (TEST_DATA).' },
   { key: 'command', label: 'Command', help: 'The same run as a terminal command.' },
 ];
@@ -213,7 +213,7 @@ export function checkDialogDefaults(raw: unknown): DialogDefaults {
   if (r.dryRun) out.dryRun = true;
   if (r.environment !== undefined && r.environment !== '') {
     if (typeof r.environment !== 'string' || !ENVIRONMENT_NAME.test(r.environment)) {
-      throw new OptionError('Run app platform: letters, digits, dot, dash and underscore (at most 40)');
+      throw new OptionError('Environment: letters, digits, dot, dash and underscore (at most 40)');
     }
     out.environment = r.environment;
   }

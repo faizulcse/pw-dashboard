@@ -2,8 +2,27 @@
 
 ## Unreleased
 
+### Added
+
+- Every run started from the dashboard (Start all, Run failed, Run
+  selected, the Run dialog) asks first: **Start this run?** shows its
+  terminal command with the values, and **Copy** (masked secrets included
+  in the copy). Cancel starts nothing. **Change options…** opens the Run
+  tests dialog with the run's choices; a Run failed or Run selected run
+  keeps its tests there, with **Use the filters instead** to drop them.
+- Dialogs are named by their title for screen readers.
+- The Overview shows the run's **Base URL**, and its **Environment** when the
+  config's metadata names none (from the run's `ENVIRONMENT` / `TEST_ENV`).
+- `npx playwright test` typed on the Terminal page gets the run config's
+  default environment; `ENVIRONMENT` or `TEST_ENV` typed before the command
+  wins.
+
 ### Changed
 
+- **Run app platform** is now called **Environment**, and comes first in the
+  Run dialog's Environment section.
+- Environment variable names are uppercased as they are typed (new and
+  edited variables).
 - **Playwright config** tab: one row per project with only the settings
   that differ between projects (browser and device marks, the most common
   value greyed), then the settings all projects share, once, in groups. It
@@ -12,6 +31,12 @@
 - **Environment** tab: **Add variable** sits under the title and stays
   visible; each click opens one more row for a new variable, added or
   cancelled on its own.
+
+### Fixed
+
+- Dialogs had two scroll areas (the dialog itself and its body): the dialog
+  could scroll its title and footer away and leave an empty band below the
+  footer. Only the body scrolls now, and the footer never shrinks.
 
 ## 0.2.0 (2026-12-12)
 

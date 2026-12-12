@@ -40,7 +40,7 @@ import { PhoneOtpPage } from './pages/PhoneOtpPage';
 import { TerminalPage } from './pages/TerminalPage';
 // Monaco is large: loaded when the page is first opened.
 const ProjectExplorerPage = lazy(() => import('./explorer/ProjectExplorerPage'));
-import { RunDialog, StopDialog } from './components/RunControls';
+import { RunCommand, RunDialog, StopDialog } from './components/RunControls';
 import { TestDetail } from './components/TestDetail';
 import { Button, Card, CardHeader, CopyButton, Dialog, Empty, PhaseBadge, Segmented, Select } from './components/ui';
 import {
@@ -230,6 +230,9 @@ export function App() {
     }
   }, []);
   const [runDialog, setRunDialog] = useState<{ open: boolean; prefill?: RunRequest }>({ open: false });
+  // A run waiting to be confirmed: the dialog shows its terminal command (to copy) before it starts.
+  const [confirmRun, setConfirmRun] = useState<{ request: RunRequest; resolve: (ok: boolean) => void }>();
+  const [launching, setLaunching] = useState(false);
   const [viewedMeta, setViewedMeta] = useState<RunMeta>();
   // Opened without a run in the address (as the launcher does): wait a few
   // seconds for a run to start before showing the latest report.
@@ -354,6 +357,43 @@ export function App() {
     setToast(e instanceof ApiError || e instanceof Error ? e.message : String(e));
   }, []);
 
+  const launch = async (request: RunRequest): Promise<boolean> => {
+    try {
+      const meta = await startRun(request);
+      lastLive.current = meta.runId;
+      setWaitLeft(null);
+      setSelected(meta.runId);
+      setTestId(undefined);
+      setToast(undefined);
+      return true;
+    } catch (e) {
+      showError(e);
+      return false;
+    }
+  };
+  // Back to the Run tests dialog to change the run: the dialog itself when the run came from it (its choices
+  // are still there), else the dialog filled with this run's choices.
+  const changeRun = () => {
+    const pending = confirmRun;
+    if (!pending || launching) return;
+    setConfirmRun(undefined);
+    pending.resolve(false);
+    if (!runDialog.open) setRunDialog({ open: true, prefill: pending.request });
+  };
+  const answerRun = async (go: boolean) => {
+    const pending = confirmRun;
+    if (!pending || launching) return;
+    if (!go) {
+      setConfirmRun(undefined);
+      return pending.resolve(false);
+    }
+    setLaunching(true);
+    const ok = await launch(pending.request);
+    setLaunching(false);
+    setConfirmRun(undefined);
+    pending.resolve(ok);
+  };
+
   const control: Control = useMemo(
     () => ({
       connection: server.connection,
@@ -364,20 +404,9 @@ export function App() {
       viewedMeta,
       viewingLive,
       log: server.log,
-      start: async (request) => {
-        try {
-          const meta = await startRun({ stopGraceSeconds: settings.stopGraceSeconds, ...request });
-          lastLive.current = meta.runId;
-          setWaitLeft(null);
-          setSelected(meta.runId);
-          setTestId(undefined);
-          setToast(undefined);
-          return true;
-        } catch (e) {
-          showError(e);
-          return false;
-        }
-      },
+      // Asks first: resolves true once the run started, false when it was cancelled or failed to start.
+      start: (request) =>
+        new Promise<boolean>((resolve) => setConfirmRun({ request: { stopGraceSeconds: settings.stopGraceSeconds, ...request }, resolve })),
       requestStop: () => setStopOpen(true),
       openRunDialog: (prefill) => setRunDialog({ open: true, prefill }),
       browsers,
@@ -801,6 +830,32 @@ export function App() {
         {selected && !(busy && selected === current?.runId) && (
           <SignoffDialog open={signoffOpen} onClose={() => setSignoffOpen(false)} runId={selected} />
         )}
+        <Dialog
+          open={!!confirmRun}
+          onClose={() => void answerRun(false)}
+          title="Start this run?"
+          size="lg"
+          footer={
+            <>
+              <Button variant="ghost" className="mr-auto" onClick={changeRun} disabled={launching} title="Open the Run tests dialog with these choices">
+                <SlidersHorizontal size={14} /> Change options…
+              </Button>
+              <Button onClick={() => void answerRun(false)} disabled={launching}>
+                Cancel
+              </Button>
+              <Button variant="default" onClick={() => void answerRun(true)} disabled={launching} autoFocus>
+                {launching ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />} Start run
+              </Button>
+            </>
+          }
+        >
+          {confirmRun && (
+            <div className="space-y-3">
+              <p>The run starts when you confirm. This is the same run as a terminal command:</p>
+              <RunCommand request={confirmRun.request} ready />
+            </div>
+          )}
+        </Dialog>
         <Dialog
           open={stopServerOpen}
           onClose={() => setStopServerOpen(false)}

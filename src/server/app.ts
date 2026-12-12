@@ -645,9 +645,15 @@ export function createApp(opts: AppOptions): express.Express {
       const otp = readOtpSettings(project);
       const extra: Record<string, string> = Object.keys(otp).length ? { [OTP_ENV]: JSON.stringify(otp) } : {};
       // Live view follows the active run config, as for runs from the dashboard.
-      if (readRunSettings(project)?.values.liveView === true) extra[ENV.liveView] = '1';
+      const settings = readRunSettings(project);
+      if (settings?.values.liveView === true) extra[ENV.liveView] = '1';
+      // Defaults from the run config that the command's own values override (decided in terminal-run).
+      const environment = settings?.dialog?.environment;
+      const defaults = {
+        ...(environment && { env: { ENVIRONMENT: environment, TEST_ENV: environment } }),
+      };
       const started = ws.manager.adopt(args as string[], pid, extra);
-      res.json({ runId: started.meta.runId, cli: project.cli, wrapper: started.wrapper, env: started.env });
+      res.json({ runId: started.meta.runId, cli: project.cli, wrapper: started.wrapper, env: started.env, defaults });
     } catch (e) {
       res.status(e instanceof ConflictError ? 409 : 500).json({ error: e instanceof ConflictError ? 'a dashboard run is already in progress' : (e as Error).message });
     }

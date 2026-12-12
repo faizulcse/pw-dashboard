@@ -221,7 +221,7 @@ export function RunSettingsPage({ embedded = false }: { embedded?: boolean } = {
       case 'environment':
         return (
           <Select
-            label="Default run app platform"
+            label="Default environment"
             value={form.environment}
             onChange={(v) => setF('environment', v)}
             options={[{ value: '', label: "The project's current platform" }, ...platforms.map((p) => ({ value: p, label: p }))]}

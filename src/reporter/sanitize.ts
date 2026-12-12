@@ -161,6 +161,16 @@ function safeMetadata(metadata: Record<string, unknown>): Record<string, string 
   return out;
 }
 
+/**
+ * The environment of the run itself: the dashboard (or a terminal run) sets ENVIRONMENT / TEST_ENV for it.
+ * Used when the config's metadata names none, so the Overview shows it instead of "not set".
+ */
+function withRunEnvironment(metadata: Record<string, string | number | boolean>): Record<string, string | number | boolean> {
+  if (['testEnv', 'environment', 'env', 'ENVIRONMENT'].some((k) => metadata[k] !== undefined)) return metadata;
+  const value = process.env.TEST_ENV || process.env.ENVIRONMENT;
+  return value && /^[A-Za-z0-9._-]{1,40}$/.test(value) ? { ...metadata, environment: value } : metadata;
+}
+
 function fileList(rootDir: string, value: unknown): string[] {
   const list = Array.isArray(value) ? value : value ? [value] : [];
   return list.filter((v): v is string => typeof v === 'string').map((f) => toPosixRelative(rootDir, f));
@@ -199,7 +209,7 @@ export function safeConfig(config: FullConfig): SafeConfig {
     reporters: config.reporter.map(reporterName),
     shard: config.shard ? { current: config.shard.current, total: config.shard.total } : null,
     updateSnapshots: config.updateSnapshots,
-    metadata: safeMetadata(config.metadata as Record<string, unknown>),
+    metadata: withRunEnvironment(safeMetadata(config.metadata as Record<string, unknown>)),
     hasWebServer: config.webServer !== null && config.webServer !== undefined,
     globalSetup: fileList(rootDir, config.globalSetup),
     globalTeardown: fileList(rootDir, config.globalTeardown),

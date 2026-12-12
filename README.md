@@ -129,7 +129,7 @@ Every page works in light and dark.
   | --------------- | ----------------------------------------------------------------------------------------------------------------------- |
   | **Tests**       | Projects, tags and files (searchable, with counts and **Clear**), a title filter (regular expression)                   |
   | **Options**     | The Playwright options chosen in [Run configs](#run-settings) (by default workers, retries, slow motion, browser window) and **Dry run** |
-  | **Environment** | A [`.env` file](#environment-variables) for the run, its variables, and the **Run app platform** (dev, test, uat)       |
+  | **Environment** | The run's **Environment** (dev, test, uat), a [`.env` file](#environment-variables) for the run and its variables       |
   | **Test data**   | [Key / value rows](#test-data) the tests read from `TEST_DATA`: add, edit, delete, tick or untick                       |
   | **Command**     | The same run as a terminal command (`npx playwright test …`) with **Copy**                                              |
 
@@ -139,15 +139,29 @@ Every page works in light and dark.
   fold away and show a one-line summary. The run config chooses which parts the
   dialog shows; a hidden part keeps its default.
 
+- **Every run started from the dashboard asks first** (Start all, Run
+  failed, Run selected or the Run dialog): **Start this run?** shows the run
+  as a terminal command, values filled in, with **Copy**, and the run starts
+  only on **Start run**. Cancel or Escape starts nothing, and the Run dialog
+  stays open with your choices. Secret values are masked on screen; Copy
+  includes them. **Change options…** goes to the Run tests dialog with the
+  run's choices to change them first. A Run failed or Run selected run keeps
+  its tests there (projects and options still apply; files, tags and the
+  title filter are greyed) until **Use the filters instead**.
+
 - **The dialog remembers your last run** for each project (in this browser):
-  projects, tags, files, options, the `.env` file, the platform and the test
-  data. **Reset** clears every choice and forgets the remembered run.
+  projects, tags, files, options, the `.env` file, the environment and the
+  test data. **Reset** clears every choice and forgets the remembered run.
 - **Dry run** lists the matching tests without running them (`--list`): no
   browser opens, the run is recorded with every test as Not run, and Live
   Execution says it was a dry run.
-- **Run app platform** sets `ENVIRONMENT` and `TEST_ENV` for the run: dev,
-  test or uat, or the project's current value (marked current). Choosing a
-  `.env.<name>` file selects `<name>`.
+- **Environment** sets `ENVIRONMENT` and `TEST_ENV` for the run: dev, test
+  or uat, or the project's current value (marked current). Choosing a
+  `.env.<name>` file selects `<name>`. The Overview shows the run's
+  environment (when the config's metadata names none) and its Base URL. A
+  run typed on the Terminal page gets the run config's default environment unless the command
+  sets `ENVIRONMENT` or `TEST_ENV` itself. Base URL is set in Run configs, not
+  in the Run dialog.
 - **Slow motion** and the other options without a CLI flag (browser options,
   action / navigation timeouts, screenshot, video, fully parallel, forbid only,
   ignore snapshots) apply to runs started from the dashboard only: the run's
@@ -310,8 +324,8 @@ row shows:
   with that default, to change it for one run.
 
 **Run dialog sections** sets what the rest of the dialog starts with, and
-shows or hides each part: projects, tags, files, title filter, dry run, run
-app platform, test data and the command. A hidden section uses its default.
+shows or hides each part: projects, tags, files, title filter, dry run,
+environment, test data and the command. A hidden section uses its default.
 These defaults apply to the Run tests dialog only; Start all still runs every
 test.
 

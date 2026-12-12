@@ -91,6 +91,7 @@ export function Overview({ state, runId, now, openTest, go }: PageProps) {
             <KeyValues
               items={[
                 ['Environment', env ?? 'not set'],
+                ['Base URL', first?.use.baseURL ?? 'not set'],
                 ['Browser', [...new Set(state.config.projects.map((p) => p.use.browserName ?? 'chromium'))].join(', ')],
                 ['Workers', state.config.workers],
                 ['Retries', first?.retries ?? 0],

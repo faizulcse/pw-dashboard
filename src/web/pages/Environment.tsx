@@ -201,7 +201,7 @@ function VariableRow({
         <td className="px-3 py-2 align-top">
           <Input
             value={editing.key}
-            onChange={(e) => setEditing({ ...editing, key: e.target.value })}
+            onChange={(e) => setEditing({ ...editing, key: e.target.value.toUpperCase() })}
             aria-label="Name"
             spellCheck={false}
             className="w-full font-mono"
@@ -452,7 +452,7 @@ export function Environment({ projectDir }: { projectDir?: string }) {
                 <div className="w-full sm:w-64">
                   <Input
                     value={d.key}
-                    onChange={(e) => changeDraft(d.id, { key: e.target.value })}
+                    onChange={(e) => changeDraft(d.id, { key: e.target.value.toUpperCase() })}
                     placeholder="NEW_VARIABLE"
                     aria-label="New variable name"
                     autoFocus

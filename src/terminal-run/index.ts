@@ -40,6 +40,14 @@ function plain(reason: string): void {
   run('npx', ['playwright', 'test', ...args], process.env);
 }
 
+/**
+ * The run's environment: the run config's defaults (ENVIRONMENT, TEST_ENV) lie under the command's own
+ * values, so ENVIRONMENT=qa typed before the command always wins.
+ */
+function runEnv(server: Record<string, string>, defaults?: { env?: Record<string, string> }): NodeJS.ProcessEnv {
+  return { ...defaults?.env, ...process.env, ...server };
+}
+
 async function main(): Promise<void> {
   const why = unsupported();
   if (why) return plain(why);
@@ -55,10 +63,17 @@ async function main(): Promise<void> {
   } catch {
     return plain('the dashboard server does not answer');
   }
-  const body = (await res.json().catch(() => ({}))) as { error?: string; runId?: string; cli?: string; wrapper?: string; env?: Record<string, string> };
+  const body = (await res.json().catch(() => ({}))) as {
+    error?: string;
+    runId?: string;
+    cli?: string;
+    wrapper?: string;
+    env?: Record<string, string>;
+    defaults?: { env?: Record<string, string> };
+  };
   if (!res.ok || !body.cli || !body.wrapper) return plain(body.error ?? `the dashboard answered ${res.status}`);
   console.log(dim(`[pw-dashboard] live in the dashboard as ${body.runId}: ${url}/#/live`));
-  run(process.execPath, [body.cli, 'test', '-c', body.wrapper, ...args], { ...process.env, ...body.env });
+  run(process.execPath, [body.cli, 'test', '-c', body.wrapper, ...args], runEnv(body.env ?? {}, body.defaults));
 }
 
 void main();

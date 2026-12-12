@@ -4,7 +4,7 @@
  * Radix dependency tree.
  */
 import { Check, Copy } from 'lucide-react';
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import type { LiveStatus, RunPhase } from '../../shared/run-state';
 import { cn } from '../lib/format';
 import { RUN_PHASE, STATUS } from '../lib/status';
@@ -217,6 +217,7 @@ export function Dialog({
   size?: 'sm' | 'lg';
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
@@ -227,15 +228,20 @@ export function Dialog({
     <dialog
       ref={ref}
       onClose={onClose}
+      aria-labelledby={titleId}
       className={cn(
-        'm-auto max-h-[calc(100vh-2rem)] flex-col rounded-xl border border-line bg-surface p-0 text-ink shadow-xl open:flex',
+        // overflow-hidden: browsers give a modal dialog overflow:auto; only the body below scrolls, so the
+        // title and footer cannot scroll away and leave an empty band.
+        'm-auto max-h-[calc(100vh-2rem)] flex-col overflow-hidden rounded-xl border border-line bg-surface p-0 text-ink shadow-xl open:flex',
         size === 'lg' ? 'w-[min(680px,94vw)]' : 'w-[min(440px,92vw)]',
       )}
     >
       {/* The title stays put; only the body scrolls. */}
-      <h2 className="shrink-0 border-b border-line px-5 py-3.5 text-base font-semibold">{title}</h2>
+      <h2 id={titleId} className="shrink-0 border-b border-line px-5 py-3.5 text-base font-semibold">
+        {title}
+      </h2>
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-3 pb-5 text-sm text-ink-2">{children}</div>
-      {footer && <div className="flex justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+      {footer && <div className="flex shrink-0 justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
     </dialog>
   );
 }

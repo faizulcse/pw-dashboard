@@ -373,6 +373,9 @@ export function RunDialog({
   const [busy, setBusy] = useState(false);
   // Where the dialog's choices came from: a run to repeat, the last run, or nothing (defaults).
   const [base, setBase] = useState<SavedRun | undefined>();
+  // Tests picked by id (Run failed, Run selected) when the dialog was opened to change such a run: kept, since
+  // the dialog has no field for them. The server takes them with projects, not with files, tags or a title filter.
+  const [pick, setPick] = useState<{ testIds?: string[]; failedFrom?: string }>();
 
   /** Puts the dialog's choices to `r` (undefined: the defaults). */
   const apply = (r: SavedRun | undefined) => {
@@ -401,6 +404,7 @@ export function RunDialog({
   useEffect(() => {
     if (!open || !d) return;
     if (prefill) apply(prefill);
+    setPick(prefill && (prefill.testIds?.length || prefill.failedFrom) ? { testIds: prefill.testIds, failedFrom: prefill.failedFrom } : undefined);
     setRestored(false);
     setCurrent(null);
     let alive = true;
@@ -496,7 +500,8 @@ export function RunDialog({
   const hiddenEnv = !showEnv && dflt?.environment && dflt.environment !== (current?.value ?? '') ? dflt.environment : '';
   const vTestData = showData ? testData : (dflt?.testData ?? []);
   // Options shown in the dialog: a typed value overrides the Run settings default (or the config) for this run.
-  const shownOptions = RUN_OPTIONS.filter((o) => shown.has(o.key));
+  // Base URL is set on the Run settings page only: the dialog does not show it.
+  const shownOptions = RUN_OPTIONS.filter((o) => shown.has(o.key) && o.key !== 'baseURL');
   const optErrors: Record<string, string> = {};
   const overrides: RunOptionValues = {};
   for (const o of shownOptions) {
@@ -523,6 +528,19 @@ export function RunDialog({
     ...(showEnv && envFile && envFile !== PICKED && { envFile }),
     ...(vTestData.length && { testData: vTestData.map(({ key, value, enabled }) => ({ key, value, enabled })) }),
   };
+  // With picked tests, the run is those tests (in the chosen projects): files, tags and the title filter do not apply.
+  const sent: RunRequest = pick
+    ? {
+        ...Object.fromEntries(Object.entries(request).filter(([k]) => !['files', 'tags', 'grep'].includes(k))),
+        ...(pick.testIds?.length && { testIds: pick.testIds }),
+        ...(pick.failedFrom && { failedFrom: pick.failedFrom }),
+      }
+    : request;
+  const pickLabel = pick
+    ? pick.failedFrom
+      ? `the failed tests of run ${pick.failedFrom.replace(/^run-/, '')}`
+      : `the ${pick.testIds?.length ?? 0} selected test${pick.testIds?.length === 1 ? '' : 's'}`
+    : '';
   const envOf = (file: string) => {
     const name = /^\.env\.(.+)$/.exec(file)?.[1];
     return name && ENVIRONMENT_NAME.test(name) ? name : undefined;
@@ -580,7 +598,11 @@ export function RunDialog({
       footer={
         <>
           <span className="mr-auto flex items-center gap-2 self-center text-xs tabular">
-            {matching < 0 ? (
+            {pick ? (
+              <span className="text-ink-2">
+                Runs <span className="font-medium text-ink">{pickLabel}</span>
+              </span>
+            ) : matching < 0 ? (
               <span style={{ color: 'var(--st-failed)' }}>Title filter is not a valid regular expression</span>
             ) : (
               <>
@@ -599,7 +621,7 @@ export function RunDialog({
             title={dataEdit ? 'Save or cancel the test data row you are editing first' : undefined}
             onClick={async () => {
               setBusy(true);
-              const ok = await c.start(request);
+              const ok = await c.start(sent);
               setBusy(false);
               if (ok) {
                 saveRun(dir, request);
@@ -607,12 +629,24 @@ export function RunDialog({
               }
             }}
           >
-            <Play size={14} /> {vDryRun ? 'Dry run' : 'Run'} {matching > 0 ? matching : ''} tests
+            <Play size={14} /> {vDryRun ? 'Dry run' : 'Run'}{' '}
+            {pick ? (pick.failedFrom ? 'failed' : (pick.testIds?.length ?? '')) : matching > 0 ? matching : ''} tests
           </Button>
         </>
       }
     >
       <div className="space-y-5 pt-1 text-ink">
+        {pick && (
+          <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-surface-2 px-3 py-2 text-xs text-ink-2">
+            <span>
+              Only <span className="font-medium text-ink">{pickLabel}</span>: projects and options below apply; files, tags and the title
+              filter do not.
+            </span>
+            <button type="button" className="font-medium text-accent-ink hover:underline" onClick={() => setPick(undefined)}>
+              Use the filters instead
+            </button>
+          </div>
+        )}
         {restored && (
           <div className="flex items-center gap-2 rounded-md border border-line bg-surface-2 px-3 py-2 text-xs text-ink-2">
             <HistoryIcon size={13} className="shrink-0" />
@@ -653,31 +687,38 @@ export function RunDialog({
               onChange={setProjects}
             />
           )}
-          {shown.has('tags') && d.tags.length > 0 && (
-            <Checks label="Tags" options={d.tags.map((t) => ({ value: t, label: t }))} value={tags} onChange={setTags} />
-          )}
-          {shown.has('files') && (
-            <Checks
-              label="Files"
-              searchable
-              options={d.files.map((f) => ({ value: f, label: f.split('/').pop() ?? f, hint: f }))}
-              value={files}
-              onChange={setFiles}
-            />
-          )}
-          {shown.has('grep') && (
-          <label className="block">
-            <span className={label}>Title filter</span>
-            <Input
-              value={grep}
-              onChange={(e) => setGrep(e.target.value)}
-              maxLength={200}
-              placeholder="Regular expression, e.g. checkout|cart"
-              aria-invalid={matching < 0 || undefined}
-              className={cn('w-full', matching < 0 && 'border-[color:var(--st-failed)]')}
-            />
-          </label>
-          )}
+          {/* Picked tests (Run failed, Run selected) replace these filters: shown greyed and not editable. */}
+          <fieldset
+            disabled={!!pick}
+            className={cn('space-y-3', pick && 'opacity-50')}
+            title={pick ? 'Not used while the run keeps its picked tests: Use the filters instead, above' : undefined}
+          >
+            {shown.has('tags') && d.tags.length > 0 && (
+              <Checks label="Tags" options={d.tags.map((t) => ({ value: t, label: t }))} value={tags} onChange={setTags} />
+            )}
+            {shown.has('files') && (
+              <Checks
+                label="Files"
+                searchable
+                options={d.files.map((f) => ({ value: f, label: f.split('/').pop() ?? f, hint: f }))}
+                value={files}
+                onChange={setFiles}
+              />
+            )}
+            {shown.has('grep') && (
+            <label className="block">
+              <span className={label}>Title filter</span>
+              <Input
+                value={grep}
+                onChange={(e) => setGrep(e.target.value)}
+                maxLength={200}
+                placeholder="Regular expression, e.g. checkout|cart"
+                aria-invalid={matching < 0 || undefined}
+                className={cn('w-full', matching < 0 && 'border-[color:var(--st-failed)]')}
+              />
+            </label>
+            )}
+          </fieldset>
         </Section>
         )}
 
@@ -734,6 +775,7 @@ export function RunDialog({
 
         {showEnv && (
         <Fold title="Environment" summary={envSummary} defaultOpen={!!envFile && envFile !== PICKED}>
+          <AppPlatform value={envTrimmed} onChange={setEnvironment} current={current} override={envOverride} />
           {(envFileNames.length > 0 || (envFile && envFile !== PICKED)) && (
             <label className="block">
               <span className={label}>.env file</span>
@@ -753,7 +795,7 @@ export function RunDialog({
                   ? 'No variables from .env files are set for this run; the project loads its own as usual.'
                   : envFile === PICKED
                     ? 'The run gets the variables ticked below, as enabled on the Environment tab.'
-                    : `The run gets the variables of ${envFile} ticked below${envOf(envFile) ? `, and the app platform ${envOf(envFile)}` : ''}.`}
+                    : `The run gets the variables of ${envFile} ticked below${envOf(envFile) ? `, and the environment ${envOf(envFile)}` : ''}.`}
               </span>
             </label>
           )}
@@ -764,7 +806,6 @@ export function RunDialog({
               file={envFile && envFile !== PICKED ? envFile : undefined}
             />
           )}
-          <AppPlatform value={envTrimmed} onChange={setEnvironment} current={current} override={envOverride} />
         </Fold>
         )}
 
@@ -780,7 +821,7 @@ export function RunDialog({
 
         {shown.has('command') && (
           <Fold title="Command" summary="the same run from a terminal">
-            <RunCommand request={request} ready={(!showEnv || fileVars !== null) && !invalid} />
+            <RunCommand request={sent} ready={(!showEnv || fileVars !== null) && !invalid} />
           </Fold>
         )}
       </div>
@@ -788,8 +829,8 @@ export function RunDialog({
   );
 }
 
-/** The terminal command for the current choices, with a Copy button. */
-function RunCommand({ request, ready }: { request: RunRequest; ready: boolean }) {
+/** The terminal command for the current choices, with a Copy button (also in the confirmation before a run starts). */
+export function RunCommand({ request, ready }: { request: RunRequest; ready: boolean }) {
   const key = JSON.stringify(request);
   const [cmd, setCmd] = useState<RunCommandInfo | null>(null);
   const [error, setError] = useState<string>();
@@ -1144,9 +1185,9 @@ function AppPlatform({
   const values = [...new Set([...PLATFORMS, ...(now ? [now] : []), ...(value ? [value] : [])])];
   return (
     <label className="block">
-      <span className="mb-1.5 block text-xs font-medium text-ink-2">Run app platform</span>
+      <span className="mb-1.5 block text-xs font-medium text-ink-2">Environment</span>
       <Select
-        label="Run app platform"
+        label="Environment"
         value={value}
         onChange={onChange}
         options={[
